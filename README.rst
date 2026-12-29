@@ -1,56 +1,57 @@
-魔裁百破 · 酒馆服务组件
+魔裁百破 · 酒馆插件扩展
 =======================
 
-这是非官方、使用 AI 的本地测试项目。此仓库只管理代码和安装校验信息。游戏图片、音视频、剧本文件、角色卡成品、用户数据和密钥不在仓库中。没有公开资源下载地址。
+「魔裁百破」角色卡的 SillyTavern 服务端插件与舞台前端扩展。包含 Node 服务、浏览器舞台扩展、卡内「安装与资源」面板和资源打包工具。
 
-先读 `安装与自检 <INSTALL.md>`_。代码仓库和卡内的程序 ZIP 是安装程序的两种来源，选一种即可。程序目录保留在运行酒馆的电脑或 Termux 家目录内。
+详细步骤见 `安装说明 INSTALL.md <INSTALL.md>`_。
 
 目录说明
 --------
 
-* ``index.mjs`` 是独立的 SillyTavern 服务入口。缺少素材时在登录后的 ``/api/plugins/manosaba/setup`` 报告缺项，游戏接口不会假装就绪。
-* ``install.mjs`` 负责首次挂载。只有服主显式使用 ``--apply`` 才会安装，不终止酒馆或其他进程。
-* ``service-media.mjs`` 与 ``service-transfer.mjs`` 在主机独立目录检查、下载、导入和核对资源。管理接口只接受锁定的资源版本，不接受浏览器指定的下载 URL、路径或命令。
-* ``resource/rolecard/tavern-server`` 提供楼层编译、SQLite、审判与演出接口。``resource/rolecard/tavern-extension`` 是浏览器端扩展的源码，安装时生成完整文件集。
-* ``resource/rolecard/service-download.js`` 是酒馆助手的卡内按钮。下载由用户点击触发。脚本不请求 GitHub 令牌，不执行系统命令。
-* ``tools/package-service.py`` 从受审查的 Git 树生成程序 ZIP。``resource/rolecard/build-service-card.mjs`` 需要另备本地卡片源和匹配的 PNG 解析器。图片、音视频和原始剧本不会随代码同步。
+* ``index.mjs``：SillyTavern 服务端插件入口，挂载舞台与资源管理接口（``/api/plugins/manosaba/``）。
+* ``install.mjs``：一键安装脚本，挂载服务插件、开启 ``enableServerPlugins`` 并安装当前账号的前端扩展。
+* ``service-media.mjs``、``service-transfer.mjs``：资源包的导入、下载（支持 HTTP/HTTPS、跳转和 Range 续传）与解压安装。
+* ``resource/rolecard/tavern-server``：楼层编译、SQLite 存档、审判与演出接口。
+* ``resource/rolecard/tavern-extension``：浏览器端舞台扩展源码，安装时复制到账号扩展目录。
+* ``resource/rolecard/service-panel.mjs`` 与 ``service-download.js``：卡内「安装与资源」面板和程序 ZIP 下载按钮。
+* ``tools/package-service.py``：打包服务端程序 ZIP，直接输出 ``manosaba-node-v<版本>.zip``。
 
-提交之前
---------
+安装
+----
 
-默认不跟踪新文件。确认路径和内容后，在 ``.gitignore`` 添加单个文件的精确例外，再运行以下命令。
+在运行 SillyTavern 的电脑或 Termux 上准备 Node 25+（或支持内置 ``node:sqlite`` 的版本），解压程序 ZIP 后执行：
 
 ::
 
-   git diff --cached --stat
-   python -B tools/check-git-code.py
+   node install.mjs --host <SillyTavern目录>
+
+脚本会启用服务插件并安装前端扩展。重启酒馆后导入角色卡，进入聊天按面板提示安装资源 ZIP 即可。
+
+常用环境变量：
+
+* ``MANOSABA_MEDIA_HOME``：资源库位置（默认在 ``~/.local/share/manosaba/resources`` 或 Windows ``%LOCALAPPDATA%/Manosaba/resources``）。
+* ``MANOSABA_DOWNLOAD_DIR``：从主机本地导入时查找 ZIP 的下载目录。
+* ``MANOSABA_MEDIA_URL``：面板「下载并安装资源」按钮使用的资源包 URL（支持任意 HTTP/HTTPS 地址）。
+
+打包与开发
+----------
+
+直接从当前工作目录打包程序 ZIP（重复执行会覆盖更新）：
+
+::
+
+   python tools/package-service.py --out output/node
+
+如需打包某个 Git 提交：``python tools/package-service.py --ref <commit> --out output/node``。
+
+构建纯资源 ZIP 的流程：先用 ``tools/build_mobile_720.py`` 生成中间数据，再用 ``tools/resource-archive.py`` 生成纯数据 ZIP，把输出的摘要写入 ``service-assets.json`` 后重新打包程序和角色卡。
+
+测试
+----
+
+::
+
    node --test preview/verify/tavern-server/service-release.test.mjs preview/verify/tavern-server/media-transfer.test.mjs
    node --experimental-vm-modules preview/verify/tavern-server/media-host-paths.mjs
 
-检查脚本只读取暂存树，拒绝额外文件、链接、二进制数据、超大文本和常见敏感内容。人工审查仍需确认新文件的内容及来源。不要强制添加被排除的文件。
-
-本地程序包
-----------
-
-已提交的源码可按下列命令生成程序 ZIP。检查时使用新目录。
-
-::
-
-   python -B tools/package-service.py --ref HEAD --out output/node
-
-生成素材包还需要开发者本机已有的原包、索引和打包依赖。程序包不包含这些素材，也不授予任何素材再发布许可。
-
-资源与程序分开
---------------
-
-先用 ``tools/build_mobile_720.py`` 在 tmp 生成中间数据，再用 ``tools/resource-archive.py`` 转为纯数据 ZIP。核对输出的资源清单后同步代码中的 ``service-assets.json``，再构建程序和角色卡。不要用中间数据代替纯资源包。
-
-通过 ``tools/build_mobile_player.py --bundle 程序ZIP --card-dir 角色卡构建目录 --resources 纯资源ZIP`` 核对媒体、程序和两组 PNG 元数据。此步骤只将核对通过的 PNG 放到纯资源包旁。不要把用户配置、素材或成品添加到 Git。
-
-验收
-----
-
-* 路径测试模拟安卓、Linux 和 Windows。可在命令末尾传入已解压的程序根目录。安卓系统的存储权限、剩余空间和后台运行仍需在真机检查。
-* ``python -B preview/verify/tools/audit_mobile_media.py 精简版ZIP 纯资源ZIP`` 从成品重新拼出共享图块的表情，逐张比对摘要，核对音乐、音效及视频内音轨。使用 Python 3.11 及以上，并安装 imageio-ffmpeg。
-* ``preview/verify/tavern-extension/service-card.cjs`` 使用干净酒馆副本和临时账号。参数依次为酒馆发行目录、酒馆助手目录、角色卡 PNG、程序 ZIP、验收结果目录。需要 playwright-core、无头浏览器及配套的酒馆依赖。默认只检查卡内下载。
-* 测资源时，使用 ``MANOSABA_TEST_SERVICE`` 指定解压后的程序目录，``MANOSABA_TEST_MEDIA`` 指定原名纯资源 ZIP 的绝对路径。分别将 ``MANOSABA_TEST_MODE`` 设为 ``local``、``upload`` 或 ``download`` 后执行脚本。三条路径均验证新会话复用资源。第一条还会在临时目录模拟缺件并重新导入。第三条用回环服务器验证重定向和断点续传，不依赖外部下载站。
+浏览器端完整流程脚本 ``preview/verify/tavern-extension/service-card.cjs`` 需要一个干净的酒馆发行目录、酒馆助手目录、角色卡 PNG 和程序 ZIP 作为参数。

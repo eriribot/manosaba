@@ -1,8 +1,7 @@
-// The path is chosen by the host administrator at the command line. No web
-// endpoint accepts paths, URLs, shell commands or Git credentials.
+// 资源库路径、清单与文件状态读取。
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {lstat, readFile} from 'node:fs/promises';
+import {readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
 
@@ -29,21 +28,17 @@ export async function fileDigest(file) {
 }
 
 export async function entry(file) {
-  return lstat(file).catch(err => {
+  return stat(file).catch(err => {
     if (err.code !== 'ENOENT') throw err;
     return null;
   });
 }
 
-const dedicated = new Set(['preview/voice-runtime/bundle-layout.json.gz',
-  'preview/voice-runtime/fsb5/fmod_vorbis_setup_packets.bin','preview/js/manosaba-pinyin.json']);
+// 只拒绝绝对路径、反斜杠和 .. 跳出资源目录的相对路径。
 export function mediaMember(name) {
-  if (typeof name !== 'string' || !name || name.length > 512 || /[\\:\x00-\x1f<>|?*"]/.test(name)
-    || name.split('/').some(n => !n || n.startsWith('.') || /[. ]$/.test(n))) return false;
-  if (dedicated.has(name)) return true;
-  if (!name.startsWith('preview/assets/') &&
-      (!name.startsWith('resource/') || name.startsWith('resource/rolecard/'))) return false;
-  return /\.(?:png|webp|ico|wav|mp3|mp4|otf|nani|txt|csv|msbp|json)$/i.test(name);
+  return typeof name === 'string' && name.length > 0 && name.length <= 512 &&
+    !path.isAbsolute(name) && !/^[a-zA-Z]:/.test(name) && !/[\\:\x00-\x1f]/.test(name) &&
+    name.split('/').every(part => part && part !== '.' && part !== '..');
 }
 
 export function decodeInventory(raw) {
@@ -54,54 +49,32 @@ export function decodeInventory(raw) {
     throw Error('资源版本与本程序不兼容。');
   }
   const files = new Map();
-  const names = new Set();
   for (const [name, sha] of Object.entries(data.files)) {
-    if (!mediaMember(name)) throw Error('资源包中含未授权的路径。');
-    if (!/^[0-9a-f]{64}$/.test(sha) || names.has(name.toLowerCase())) throw Error('资源清单条目无效。');
+    if (!mediaMember(name)) throw Error('资源包内路径无效：' + name);
+    if (!/^[0-9a-f]{64}$/.test(sha)) throw Error('资源清单摘要无效：' + name);
     files.set(name, sha);
-    names.add(name.toLowerCase());
   }
   if (files.size !== release.count) throw Error('资源条目不齐全。');
   return {release, files};
 }
 
-// A request can never choose a location. Directory links and file links are
-// rejected even if the final destination happens to be inside this checkout.
-export async function fileState(name, visited = new Set()) {
-  if (!mediaMember(name)) throw Error('非法媒体路径。');
-  const parts = name.split('/');
-  let current = root;
-  for (const part of parts.slice(0,-1)) {
-    current = path.join(current,part);
-    if (visited.has(current)) continue;
-    const info = await entry(current);
-    if (!info) return null;
-    if (!info.isDirectory() || info.isSymbolicLink()) throw Error('目录被链接或文件占用 ' + name);
-    visited.add(current);
-  }
-  const file = path.join(current, parts.at(-1));
+export async function fileState(name) {
+  if (!mediaMember(name)) throw Error('非法媒体路径 ' + name);
+  const file = path.join(root, name);
   const info = await entry(file);
-  if (!info) return null;
-  if (info.isSymbolicLink() || !info.isFile()) throw Error('资源被链接或目录占用 ' + name);
-  return file;
+  return info?.isFile() ? file : null;
 }
 
 export async function inspectMedia({verify = false} = {}) {
-  for (const folder of [library, root]) {
-    const folderInfo = await entry(folder);
-    if (folderInfo && (!folderInfo.isDirectory() || folderInfo.isSymbolicLink())) throw Error('无效资源目录。');
-  }
   const file = path.join(root, marker);
-  const stat = await entry(file);
-  if (!stat) return {ready:false, code:'needs_media'};
-  if (!stat.isFile() || stat.size > 16 * 1024 * 1024) throw Error('资源清单不可用。');
+  const statInfo = await entry(file);
+  if (!statInfo) return {ready:false, code:'needs_media'};
   const {release, files} = decodeInventory(await readFile(file));
-  const visited = new Set();
   const items = Array.from(files.entries());
   for (let i=0; i<items.length; i+=16) {
     const ok = await Promise.all(items.slice(i,i+16).map(async ([name, sha]) => {
-      const pathName = await fileState(name, visited);
-      return Boolean(pathName && (!verify || await fileDigest(pathName) === sha));
+      const fileName = await fileState(name);
+      return Boolean(fileName && (!verify || await fileDigest(fileName) === sha));
     }));
     if (ok.includes(false)) return {ready:false, code:'incomplete_media'};
   }

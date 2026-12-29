@@ -16,18 +16,16 @@ test('the service and browser extension use the same version', async()=>{
   }
 });
 
-test('no code, settings, profile or traversal paths via media imports',()=>{
-  for(const name of ['../../etc/passwd','resource/../index.mjs','preview/js/player.js','resource/x.mjs',
-    'resource/rolecard/魔裁百破.png','preview/assets/.env','data/default-user/secrets.json','resource/gallery.html',
-    'resource/C:\\file','resource/Audio/test.cmd','resource/Audio/local.sqlite3','resource/Audio/config.yaml']){
+test('media paths stay relative inside the resource folder',()=>{
+  for(const name of ['../../etc/passwd','resource/../index.mjs','/etc/passwd','C:\\file','resource/C:/file','a//b','']){
     assert.equal(mediaMember(name),false,name);
   }
   for(const name of ['resource/Characters/creatureema/portraits.msbp','resource/Audio/file.mp3',
-    'preview/js/manosaba-pinyin.json','preview/assets/image.webp'])assert.ok(mediaMember(name));
+    'preview/js/manosaba-pinyin.json','preview/assets/image.webp','resource/Audio/config.yaml'])assert.ok(mediaMember(name));
   assert.throws(()=>decodeInventory(Buffer.from('{"version":"2.26.3","files":{}}')),/清单/);
 });
 
-test('no game readiness without verified media, no web API for code installation',async t=>{
+test('service reports status and exposes media routes',async t=>{
   const state=await inspectMedia();
   if(state.ready){assert.equal(state.count,lock.packages[0].count);return;}
   const routes={}, posts={};

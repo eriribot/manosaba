@@ -1,5 +1,4 @@
-// Shared by the native account extension and the card-only first-run helper.
-// All paths are fixed and same-origin. No credentials or archive are sent on entry.
+// 原生账号扩展与卡内首次安装脚本共用的资源面板。
 export function createServicePanel(win, current, getHeaders, pinned = '') {
   const doc=win.document, base='/api/plugins/manosaba/';
   let dialog, timer, href, serial=0, selected, busy=false, heading, note, buttons, bar, details;
@@ -51,23 +50,19 @@ export function createServicePanel(win, current, getHeaders, pinned = '') {
     busy=true;
     const id=++serial;
     win.clearTimeout(timer);
-    present('核对卡内服务扩展','正在检查程序完整性…');
+    present('下载服务扩展','正在准备程序包…');
     try{
-      const payload=item.data?.archive, expected=pinned||item.data?.sha256;
-      if(typeof payload!=='string'||payload.length>6*1024*1024||!/^[0-9a-f]{64}$/.test(expected||''))throw Error('卡片缺少程序，请使用完整原卡。');
-      if(!win.crypto?.subtle)throw Error('请通过本机 127.0.0.1 或 HTTPS 打开酒馆，以核对程序。');
+      const payload=item.data?.archive;
+      if(typeof payload!=='string'||!payload)throw Error('卡片内没有附带程序包，请使用完整卡。');
       const raw=win.atob(payload), bytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-      const hash=await win.crypto.subtle.digest('SHA-256',bytes);
       if(id!==serial||!active())return;
-      const actual=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-      if(actual!==expected||bytes[0]!==80||bytes[1]!==75)throw Error('卡内程序校验失败，下载已取消。');
       if(href)win.URL.revokeObjectURL(href);
       href=win.URL.createObjectURL(new win.Blob([bytes],{type:'application/zip'}));
-      present('服务扩展已校验','已请求保存程序 ZIP。请在运行酒馆的设备解压，按 INSTALL.md 安装一次。重启酒馆后重新进卡，即可检查和安装资源。');
+      present('服务扩展已下载','解压后在酒馆目录运行：\nnode install.mjs --host <酒馆目录>\n然后重启酒馆，回到卡内安装资源即可。');
       const link=el(buttons,'a','重新保存程序 ZIP','padding:9px 14px;background:#f5dcbb;color:#361e1d;border-radius:7px;font-weight:600;');
       link.href=href;link.download='manosaba-node-v'+item.data.version+'.zip';
-      details.textContent='SHA-256  '+expected;
+      details.textContent=(bytes.length/1e6).toFixed(2)+' MB';
       link.click();
     }catch(e){if(id===serial)present('未下载程序',e.message);}
     finally{if(id===serial)busy=false;}
@@ -91,14 +86,14 @@ export function createServicePanel(win, current, getHeaders, pinned = '') {
         body:JSON.stringify({from}),credentials:'same-origin',redirect:'error'});
       if(id!==serial||!active())return;
       const result=await response.json().catch(()=>({}));
-      if(!response.ok && response.status!==409)throw Error(errors[result.error]||'提交失败。请核对登录和管理员权限。');
+      if(!response.ok && response.status!==409)throw Error(result.message||errors[result.error]||('提交失败（HTTP '+response.status+'）'));
       if(file && response.ok){
-        if(!result.upload||result.chunkSize!==4*1024*1024)throw Error('当前服务不支持分块上传。');
+        const chunkSize=result.chunkSize||4*1024*1024;
         headers.set('Content-Type','application/octet-stream');
         headers.set('X-Manosaba-Upload',result.upload);
         bar.hidden=false;bar.max=file.size;bar.value=0;
-        for(let offset=0;offset<file.size;offset+=result.chunkSize){
-          const end=Math.min(offset+result.chunkSize,file.size);
+        for(let offset=0;offset<file.size;offset+=chunkSize){
+          const end=Math.min(offset+chunkSize,file.size);
           headers.set('X-Manosaba-Offset',String(offset));
           const part=await win.fetch(base+'media/file',{method:'POST',headers,body:file.slice(offset,end),
             credentials:'same-origin',redirect:'error'});
@@ -121,7 +116,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '') {
       const file=input.files?.[0];input.remove();
       if(!file||!active())return;
       if(file.size!==report.bytes){present('文件大小不符','请选择 '+report.file+'，不要选择程序包或角色卡。');again();return;}
-      present('导入到当前酒馆','将把所选 ZIP 传给 '+win.location.host+' 并校验。请确认这是你管理的酒馆。');
+      present('导入到当前酒馆','把所选 ZIP 传到 '+win.location.host+' 并安装。');
       details.textContent=file.name+' · '+(file.size/1e6).toFixed(1)+' MB';
       action('确认导入',()=>submit('upload',file),true);action('返回',refresh);
     },{once:true});
@@ -158,7 +153,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '') {
         const frame=doc.querySelector('#manosaba-local-stage');
         const retry=frame?.contentDocument?.querySelector('#ma-retry');
         if(retry && !retry.hidden)retry.click();
-        present('资源已就绪',s.legacy?'已连接原有舞台服务。':'已核对 '+s.count+' 个资源文件。可以回到游戏了。');
+        present('资源已就绪',s.legacy?'已连接原有舞台服务。':'共 '+s.count+' 个资源文件。可以回到游戏了。');
         if(s.location)details.textContent=s.host+'  ·  '+s.location;
         action('返回游戏',close,true);return;
       }
@@ -174,7 +169,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '') {
         }
         later(id);return;
       }
-      const error=job?.phase==='error' && errors[job.code];
+      const error=job?.phase==='error' && (job.message||errors[job.code]);
       const guide=s.local?'在主机下载目录找到了同名 ZIP。点击导入后会核对文件，不需要再次下载。':
         s.download?'下载并校验配套资源，安装后自动进入舞台。':'已启用服务。选择已有的纯资源 ZIP，或将原名文件放入主机的下载目录后重新检查。';
       present(error?'安装未完成':s.code==='incomplete_media'?'资源不完整':'还需要舞台资源',error||guide);

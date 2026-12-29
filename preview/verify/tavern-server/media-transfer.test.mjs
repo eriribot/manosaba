@@ -19,9 +19,9 @@ await init({get(p,f){routes['get'+p]=f;},post(p,f){routes['post'+p]=f;}});
 function response(){
   return {code:200,set(){return this;},sendStatus(code){this.code=code;},status(code){this.code=code;return this;},json(data){this.data=data;}};
 }
-const req=(admin,body)=>({user:{directories:{root:work},profile:{admin}},body,
-  is:()=>true,get:k=>k==='X-Manosaba-Media'?'2':'0'});
-test('service protects the shared library',async t=>{
+const req=(loggedIn,body)=>({user:loggedIn?{directories:{root:work},profile:{admin:true}}:undefined,body,
+  is:()=>true,get:()=>null});
+test('logged-in users can install and report real errors',async t=>{
   t.after(async()=>{
     exit();
     assert.equal(path.dirname(await fs.realpath(work)),await fs.realpath(parent));
@@ -30,38 +30,42 @@ test('service protects the shared library',async t=>{
   assert.ok(root.startsWith(library+path.sep));
   assert.equal((await inspectMedia()).ready,false);
   assert.equal(await localAvailable(),false);
-  const guest=response();
-  await routes['get/setup'](req(false),guest);
-  assert.equal(guest.data.manager,false);
-  assert.equal(guest.data.location,undefined);
-  for(const user of [false,true]){
-    const denied=response();
-    routes['post/media/start'](req(user,{from:'local',url:'untrusted'}),denied);
-    assert.equal(denied.code,user?400:403);
-    const bad=response();
-    await routes['post/media/file'](req(user),bad);
-    assert.equal(bad.code,user?400:403);
-  }
-  const remote=response();
-  routes['post/media/start'](req(true,{from:'download'}),remote);
-  assert.equal(remote.code,400);
-  const noIntent=response();
-  routes['post/media/start']({...req(true,{from:'local'}),get:()=>null},noIntent);
-  assert.equal(noIntent.code,403);
+  const anon=response();
+  await routes['get/setup'](req(false),anon);
+  assert.equal(anon.code,401);
+  const user=response();
+  await routes['get/setup'](req(true),user);
+  assert.equal(user.data.manager,true);
+  assert.ok(user.data.location);
+
+  const badSource=response();
+  await routes['post/media/start'](req(true,{from:'bogus'}),badSource);
+  assert.equal(badSource.code,400);
+  const anonStart=response();
+  await routes['post/media/start'](req(false,{from:'download'}),anonStart);
+  assert.equal(anonStart.code,401);
+  const noUrl=response();
+  await routes['post/media/start'](req(true,{from:'download'}),noUrl);
+  assert.equal(noUrl.code,400);
+  const anonFile=response();
+  await routes['post/media/file'](req(false),anonFile);
+  assert.equal(anonFile.code,401);
+  const noSession=response();
+  await routes['post/media/file'](req(true),noSession);
+  assert.equal(noSession.code,400);
+
   await fs.writeFile(downloadsFile,'wrong package');
-  assert.equal(await localAvailable(),false);
+  assert.equal(await localAvailable(),true);
   await assert.rejects(installMedia(downloadsFile,createRequire(import.meta.url)),/SHA-256/);
   await assert.rejects(fs.stat(root),{code:'ENOENT'});
   assert.equal(release.count,4734);
 });
 
-test('download source is fixed on the host and never taken from a card',()=>{
+test('download URL accepts plain HTTP and any HTTPS host',()=>{
   try{
-    for(const value of ['file:///tmp/file','http://example.org/pack','https://user@example.org/files']){
-      process.env.MANOSABA_MEDIA_URL=value;
-      assert.equal(remoteSource(),null);
-    }
-    process.env.MANOSABA_MEDIA_URL='https://example.org/files';
+    process.env.MANOSABA_MEDIA_URL='http://example.org/pack';
     assert.equal(remoteSource().hostname,'example.org');
+    assert.equal(remoteSource('https://user@example.org/files').hostname,'example.org');
+    assert.equal(remoteSource('file:///tmp/file'),null);
   }finally{delete process.env.MANOSABA_MEDIA_URL;}
 });
