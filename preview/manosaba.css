@@ -1,0 +1,228 @@
+@font-face{font-family:WitchMincho;src:url('/resource/RepoPublic/fonts/SourceHanSerifSC.otf') format('opentype');font-display:swap}
+@font-face{font-family:WitchJapanese;src:url('/resource/RepoPublic/fonts/TsukushiMincho.otf') format('opentype');font-display:swap}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#09090c;color:#f5f1ea;font-family:WitchMincho,"Songti SC",serif}
+html:has(#ma-handheld-stage){overflow:clip}
+#ma-handheld-stage{position:fixed;inset:0;display:block;width:100%;height:100dvh;border:0}
+html[data-manosaba-sideways] #ma-handheld-stage{
+  inset:var(--ma-window-top) auto auto 100%;width:var(--ma-window-length);height:100dvw;
+  transform-origin:0 0;transform:rotate(90deg)
+}
+html[data-manosaba-editing="stage"] #ma-handheld-stage{
+  inset:var(--ma-window-top) auto auto var(--ma-window-left);width:var(--ma-window-width);height:var(--ma-window-length)
+}
+#stage{
+  position:relative;width:min(100vw,177.77778dvh);aspect-ratio:16/9;overflow:hidden;background:#101016;container-type:inline-size;
+  -webkit-tap-highlight-color:transparent;
+}
+body:not([data-mode=read]) #stage,
+body[data-mode=read] #stage > :where(:not(#dialogue)) {
+  -webkit-user-select:none;
+  user-select:none;
+}
+#stage :is(input,textarea,[contenteditable]):read-write {
+  -webkit-user-select:text;
+  user-select:text;
+}
+canvas,#cover{position:absolute;inset:0;width:100%;height:100%}
+#cover{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2cqw;background:linear-gradient(0deg,#10101862,transparent 75%),url('/resource/RepoPublic/Home/Background/Background_1.png') center/cover}
+#cover img{width:45%;max-height:56%;object-fit:contain}
+body:not([data-ready]) #tools,#cover:not(.manosaba-title)>*{visibility:hidden}
+button,select{font:inherit}
+button,#library a{color:inherit;cursor:pointer}
+button{border:1px solid #aaa4a281;background:#17151cdd;padding:.42em 1em}
+button:hover,button:focus-visible,#library a:hover{background:#39303b}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #eecdc7;outline-offset:3px}
+button:disabled{opacity:.55;cursor:wait}
+#cover button{font-size:clamp(14px,1.6cqw,25px);padding:.45em 2.2em;letter-spacing:.16em}
+#tools{position:absolute;z-index:3;top:2.6%;right:2%;display:flex;gap:.4em;font-size:clamp(11px,1.1cqw,18px)}
+#library{position:absolute;z-index:4;top:8%;right:2%;width:min(30rem,85%);max-height:89%;overflow:auto;padding:clamp(12px,2cqw,32px);background:#15141af7;border:1px solid #a69a9280;box-shadow:0 .5em 3em #0008}
+#library h1{margin:0 0 .8em;font-size:clamp(16px,2cqw,28px)}
+#library label{display:block;margin:.6em 0;color:#d8cec4;font-size:clamp(12px,1.05cqw,17px)}
+#library select{width:100%;margin-top:.3em;color:#f5f1ea;background:#2c2830;border:1px solid #756b71;padding:.4em}
+.actions{display:flex;gap:.6em;margin:1em 0}
+#library a{font-size:.85em;color:#d3b9b9}
+#status:not(:empty){position:absolute;bottom:2%;left:2%;padding:.4em .8em;background:#141017e8;z-index:2;font-size:clamp(12px,1.1cqw,17px);max-width:93%}
+#stage:has(#cover[hidden]) #status:not(:empty){left:50%;bottom:1%;transform:translateX(-50%);max-width:55%;text-align:center}
+body:not(.ma-card-stage):has(#cover[hidden]) {background:#afa29f url('/resource/UI/Sprites/Background_1.png') center/cover no-repeat}
+/* The card shell paints the original OptionsUnderlay around the scene. */
+body.ma-card-stage {overflow:hidden;background:transparent}
+.ma-chat-save-notice{
+  position:absolute;z-index:21;top:max(4%,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
+  width:max-content;max-width:64%;pointer-events:none;text-align:center;overflow-wrap:anywhere;
+  font-size:clamp(12px,1.6cqw,22px);font-weight:600;line-height:1.5;letter-spacing:.06em;
+}
+.ma-chat-save-notice:not(:empty){
+  padding:.22em .95em;color:#fff2de;background:#221c22ed;
+  border:1px solid #bba78a;border-radius:2px;box-shadow:0 2px 6px #150f1580;
+}
+.ma-chat-save-notice[data-fading]{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+  .ma-chat-save-notice[data-fading]{transition:opacity 240ms ease-out}
+}
+.ma-chat-save-notice[data-state=error]{color:#ffe3cc;background:#562525}
+.ma-chat-save-notice button{pointer-events:auto;padding:.25em .6em;font:inherit}
+#dialogue{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;text-align:left;color:#fff;
+  --broadcast-layer:none;
+  background:url('/resource/UI/Sprites/NormalPrinter_Grass_2.png') left bottom/14.49% 29.79%,
+    url('/resource/UI/Sprites/NormalPrinter_Grass_1.png') right top/14.26% 25.76%,
+    url('/resource/UI/Sprites/NormalPrinter_Screen.png') center bottom/100% 59.17%,
+    url('/resource/UI/Sprites/NormalPrinter_Frame_Bottom.png') center bottom/100% 55.35%,
+    url('/resource/UI/Sprites/NormalPrinter_Frame_Top.png') right top/11.21% 32.64%,
+    var(--broadcast-layer) center/100% 100%;
+  background-repeat:no-repeat;
+  text-shadow:0 1px 3px #000,0 0 .3em #0009}
+#dialogue.stream{--broadcast-layer:url('/resource/UI/Sprites/StreamFrame.png')}
+#dialogue[data-style=Simple]{background:url('/resource/UI/Sprites/NormalPrinter_Screen.png') center bottom/100% 44.375% no-repeat}
+#speaker{position:absolute;left:13.3%;bottom:17.3%;width:23.48%;height:20.07%;display:flex;align-items:center;
+  padding:0 0 1.1% 3.4%;white-space:nowrap;color:#fff0ee;letter-spacing:.06em;font-size:clamp(12px,2.6cqw,50px);
+  background:url('/resource/UI/Sprites/NamePlateBase.png') center/100% 100% no-repeat}
+#speaker:empty{display:none}
+#player-portrait{position:absolute;left:6%;bottom:18%;width:10%;aspect-ratio:1;
+  background:url('/resource/RepoPublic/UI_WitchBook_1/PersonFrame.png') center / 123% 123% no-repeat}
+#player-portrait>span,#player-portrait>img{position:absolute;inset:7%;display:block;width:86%;height:86%;object-fit:cover}
+#dialogue[data-player] #speaker{left:16.1%;width:28%;background-position:left center;background-size:23.48cqw 100%}
+#dialogue[data-player] .name-runs{min-width:0;max-width:100%}
+#dialogue[data-player] .name-runs>span:first-child{flex:none}
+#dialogue[data-player] .name-runs>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+#dialogue[data-player] #words{overflow-wrap:anywhere}
+@container (max-width:480px) {
+  #dialogue[data-player] #speaker{bottom:25%;--name-unit:max(0.0390625cqw,.1233px)}
+  #dialogue[data-player] #words{top:74%;width:67.5%;font-size:clamp(8.5px,2.6cqw,11.5px);line-height:1.15}
+  #dialogue[data-player] .arrow{left:92.5%}
+}
+#stage[data-menu]:not([data-menu=""]) #player-portrait{visibility:hidden}
+#player-speech {
+  width:min(38rem,90vw);max-width:none;max-height:92dvh;margin:auto;overflow:auto;
+  padding:clamp(15px,2.4vw,32px);border:1px solid #352b28;color:#29221f;font:inherit;
+  background:#c4b6af url('/resource/UI/Sprites/DialogBase.png') center/cover;
+  outline:1px solid #9d8980;outline-offset:-5px;box-shadow:0 12px 50px #100b0cc9
+}
+#player-speech:lang(ja){font-family:WitchJapanese,WitchMincho,serif}
+#player-speech::backdrop{background:#100c10a8}
+#player-speech h2{display:flex;gap:.56em;align-items:center;margin:0 0 .6em;color:#362322;letter-spacing:.13em;font-size:clamp(18px,2.1vw,28px);font-weight:600}
+#player-speech h2::before{content:'';width:.85em;aspect-ratio:1;background:url('/resource/RepoPublic/UI_Common/InitialFrame.png') center/contain no-repeat}
+#player-speech h2::after{content:'';height:1px;flex:1;background:#70595270}
+#player-speech textarea{display:block;width:100%;height:clamp(4em,19dvh,9em);margin:0;padding:.62em .8em;resize:none;
+  color:#2c211f;background:#f5ece235;border:1px solid #776660;outline-offset:2px;outline-color:#773e44;
+  font:inherit;font-size:clamp(16px,1.38vw,21px);line-height:1.5;letter-spacing:.04em}
+#player-speech textarea[aria-invalid=true]{border-color:#7b222b}
+#player-speech textarea:focus-visible{outline:1px solid #702b34;outline-offset:2px}
+#player-speech footer{display:flex;align-items:center;justify-content:flex-end;gap:.3em;margin-top:.8em}
+#player-speech footer output{margin-right:auto;font-size:.82em;font-variant-numeric:tabular-nums}
+#player-speech textarea[aria-invalid=true]+footer output{color:#711923;font-weight:bold}
+#player-speech footer button{min-height:36px;padding:.4em 1.25em;border:0;color:#fff0e2;font:inherit;
+  background:transparent url('/resource/RepoPublic/UI_Common/ButtonBase_Default.png') center/100% 100% no-repeat}
+#player-speech footer button:is(:hover,:focus-visible):enabled{background-image:url('/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png')}
+#player-speech footer button:disabled{cursor:default}
+html[data-manosaba-stage-input] #stage{width:100vw;height:100dvh;aspect-ratio:auto}
+:where(html[data-manosaba-phone]) {
+  body:has(#player-speech[open]) {
+    --ma-writing-width:min(54vw,max(280px,46vw));--ma-writing-height:min(148px,45dvh);
+    place-items:start center;
+  }
+  body:has(#player-speech[open]) #stage {
+    width:min(100vw,calc((100dvh - var(--ma-writing-height)) * 16 / 9));height:auto;aspect-ratio:16/9;
+    align-self:center;margin-bottom:var(--ma-writing-height);
+  }
+  body:has(#player-speech[data-manosaba-keypad]) #stage {
+    justify-self:center;width:min(calc(100vw - var(--ma-writing-width)),177.77778dvh);
+    margin:0 var(--ma-writing-width) 0 0;
+  }
+  #player-speech[open] {
+    position:fixed;inset:auto 0 0;display:grid;grid-template-columns:minmax(0,1fr);
+    width:100%;height:var(--ma-writing-height);max-height:none;padding:0;margin:0;
+    outline:0;border:0;background:transparent;box-shadow:none;overflow:visible;
+  }
+  #player-speech[open]::backdrop {background:transparent}
+  #player-speech[data-manosaba-keypad] {
+    inset:0 0 0 auto;width:var(--ma-writing-width);height:100dvh;
+    grid-template-rows:auto minmax(0,1fr);background:#261d22;border-left:1px solid #775e58;
+  }
+  #player-speech form {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;
+    gap:4px 8px;min-width:0;padding:5px 8px;color:#f2e4d5;background:#261d22;
+    border-top:1px solid #775e58;font:14px/1.25 system-ui,sans-serif;
+  }
+  #player-speech h2 {margin:0;color:#e5c8aa;font:600 14px/1.3 system-ui,sans-serif;letter-spacing:0}
+  #player-speech h2::before,#player-speech h2::after {content:none}
+  #player-speech textarea {
+    grid-column:1/-1;grid-row:2;width:100%;height:min(3.1em,20dvh);min-height:0;padding:4px 7px;
+    border:1px solid #70575b;border-radius:3px;color:#fcf1e5;background:#191418;font:16px/1.25 system-ui,sans-serif;
+  }
+  #player-speech textarea:focus-visible {outline:1px solid #caa389;outline-offset:0}
+  #player-speech footer {margin:0;grid-column:2;grid-row:1;gap:5px}
+  #player-speech footer output {color:#bbaaa6;font-size:11px}
+  #player-speech footer button {
+    padding:4px 8px;min-height:28px;border:0;border-radius:3px;background:#48343b;color:#f6e5d8;
+    font:14px/1 system-ui,sans-serif;
+  }
+  #player-speech footer [type=submit] {background:#804251}
+  #player-speech footer button:disabled {opacity:.45}
+  #player-speech #manosaba-keypad {grid-area:2/1;border:0;padding-bottom:3px}
+}
+@media (max-height:150px) {
+  html[data-manosaba-stage-input] #player-speech[open] {height:100dvh}
+  html[data-manosaba-stage-input] #player-speech form {
+    display:flex;align-items:center;gap:4px;padding:1px 4px;min-height:0;height:100dvh;
+  }
+  html[data-manosaba-stage-input] #player-speech :is(h2,footer output) {display:none}
+  html[data-manosaba-stage-input] #player-speech textarea {flex:1;min-width:0;height:calc(100dvh - 3px);padding:1px 4px}
+  html[data-manosaba-stage-input] #player-speech footer {flex:none}
+}
+.name-runs{display:inline-flex;align-items:baseline;line-height:1;letter-spacing:0;text-shadow:0 .07em .1em #2d0f0dc0}
+#speaker:lang(ja),#words:lang(ja){font-family:WitchJapanese,WitchMincho,serif}
+#words{position:absolute;left:22.3828125%;top:80.763889%;width:55.234375%;line-height:1.437;font-size:1.875cqw;white-space:pre-line;letter-spacing:normal}
+/* Let a long generated line grow up from the bottom margin. The original name
+   plate travels with it, and the side gutters stay free for playback controls. */
+#dialogue[data-extended] {
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;
+  padding-bottom:2.3cqw;
+}
+#dialogue[data-extended] #speaker {
+  position:relative;bottom:auto;flex:none;height:11.29cqw;margin-bottom:-1cqw;
+}
+#dialogue[data-extended] #words {
+  position:relative;top:auto;left:20%;width:60%;flex:none;line-height:1.34;overflow-wrap:anywhere;
+}
+#dialogue[data-extended=scroll] #words {
+  max-height:39cqw;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y;
+}
+@container (max-width:600px) {
+  #dialogue[data-extended] #words {
+    left:max(20%,calc(10.4% + 30px));width:min(64%,calc(73.6% - 30px));
+    font-size:clamp(8.5px,2.6cqw,11.5px);line-height:1.3;
+  }
+  #dialogue[data-extended] .arrow{left:90%}
+}
+rt{font-size:.5em}
+.arrow{position:absolute;left:80.91797%;top:90.3125%;width:3.32031%;height:5.20833%;font-size:0;
+  background:url('/resource/UI/Sprites/InputIndicator.png') center/contain no-repeat}
+@media(prefers-reduced-motion:no-preference){#dialogue:not([data-revealing]) .arrow{animation:indicator-pulse 1.2s ease-in-out infinite alternate}}
+@keyframes indicator-pulse{from{opacity:.15}to{opacity:1}}
+#dialogue[data-revealing] .arrow{visibility:hidden}
+body[data-mode=read] #stage{background:radial-gradient(ellipse at 70% 50%,#3c3239,#191820 75%)}
+#credits{position:absolute;inset:0;overflow:hidden;z-index:5;background:linear-gradient(90deg,#111019d9,transparent 78%);color:white;text-shadow:0 1px 4px #000;pointer-events:none}
+.credit-roll{position:absolute;top:100%;left:4%;width:50%;text-align:center;font-size:1.4cqw;line-height:1.65}
+.credit-roll h2{font-size:1.55cqw;margin:1.5em 0 .3em;color:#ebe0dd}
+.credit-roll p{margin:.2em 0}
+.credit-roll .supporters{font-size:.85em;line-height:1.8}
+#story-prompt{max-width:min(86vw,30em);border:1px solid #a99ba5;background:#201d25;color:#f5f1ea;font:inherit}
+#story-prompt::backdrop{background:#08070b88}
+#story-prompt div{display:flex;gap:.5em;flex-wrap:wrap;justify-content:flex-end}
+#story-prompt[data-appearance^=load]{width:min(100vw,177.77778dvh);max-width:none;max-height:none;aspect-ratio:16/9;
+  padding:0;border:0;color:white;background:url('/resource/RepoPublic/UI_SaveLoad/SaveLoadBase.png') center/100% 100%}
+#story-prompt[data-appearance^=load]::before{content:'';position:absolute;inset:0 auto auto 0;width:16.64%;height:17.64%;
+  background:url('/resource/RepoPublic/UI_SaveLoad/LoadTitle@ZhHans.png') center/contain no-repeat}
+#story-prompt[data-appearance=load-ja]::before{background-image:url('/resource/RepoPublic/UI_SaveLoad/LoadTitle@Ja.png')}
+#story-prompt[data-appearance^=load] p{position:absolute;top:19%;left:8%;margin:0;font-size:clamp(12px,1.45cqw,32px)}
+#story-prompt[data-appearance^=load] div{padding:15% 7% 0;justify-content:flex-start}
+#story-prompt[data-appearance^=load] button{width:25%;aspect-ratio:562/372;border:0;white-space:pre-line;
+  background: url('/resource/RepoPublic/UI_SaveLoad/SaveLoadSlotFrame.png') center/100% 100%,
+    radial-gradient(ellipse at center,#362b32 50%,#1f171d 70%,transparent 71%);background-repeat:no-repeat;
+  font-size:clamp(11px,1.1cqw,24px);line-height:1.7;text-shadow:0 1px 3px #101016}
+#story-prompt[data-appearance^=load] .prompt-back{position:absolute;top:0;right:0;width:11.72%;height:16.53%;font-size:0;
+  background:url('/resource/RepoPublic/UI_Common/CloseButton_Default.png') center/contain no-repeat}
+#story-prompt[data-appearance^=load] button:hover{filter:brightness(1.25)}
+#stage[data-control-panel=off] #menu,#stage[data-auto-toggle=off] .ma-auto{display:none}

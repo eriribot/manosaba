@@ -1,0 +1,22 @@
+{
+  "version": "2.26.3",
+  "revision": 1,
+  "packages": [
+    {
+      "name": "manosaba-data-v2.26.3-720.zip",
+      "bytes": 954114944,
+      "sha256": "7ff2dcc0e5f26a222019048a45585b0e5af633e44739375443d8260aad413061",
+      "index": "data-files.json",
+      "indexSha256": "a6769b33b9ceeda4c3d2a5727554928993050f5920a295c319bd595c63e6e940",
+      "count": 4735
+    },
+    {
+      "name": "manosaba-mobile-v2.26.3-compact.zip",
+      "bytes": 1890896232,
+      "sha256": "c6dcfdc9915cb573b259acbd6fedd6989b5d46c3228f4d22b2ae730410b526fa",
+      "index": "asset-files.json",
+      "indexSha256": "e8068ad1ab9b7ff8ced49fb2a454f0ffa5649ee7bba858a742058273f48fb205",
+      "count": 4735
+    }
+  ]
+}

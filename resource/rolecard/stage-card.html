@@ -1,0 +1,1428 @@
+<body>
+<style>
+  @font-face {
+    font-family: MaCardMincho;
+    src: url('/api/plugins/manosaba/resource/RepoPublic/fonts/SourceHanSerifSC.otf') format('opentype');
+    font-display: swap;
+  }
+  .ma-card {
+    overflow: hidden;
+    background: radial-gradient(ellipse at center, #1d141920 25%, #0c090c85 100%),
+      #151115 url('/api/plugins/manosaba/resource/RepoPublic/UI_Options/OptionsUnderlay.png') center/cover no-repeat;
+    color: #f6efe9;
+    font: 14px/1.45 system-ui, sans-serif;
+    border-radius: 6px;
+  }
+  .ma-stage-wrap { position: relative; width: 100%; min-width: 0; }
+  .ma-card iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: transparent; }
+  .ma-card [hidden] { display: none !important; }
+  .ma-card:is(.ma-expanded,.ma-docked) { display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh; border-radius: 0; }
+  .ma-card:is(.ma-expanded,.ma-docked) .ma-stage-wrap { flex: 1; min-height: 0; display: flex; }
+  .ma-card:is(.ma-expanded,.ma-docked) iframe { flex: 1; min-height: 0; aspect-ratio: auto; height: 100%; }
+  html:is([data-manosaba-stage-input],[data-manosaba-profile-keypad]) .ma-card .ma-controls {display:none}
+  .ma-wait {
+    box-sizing: border-box;
+    position: absolute; inset: 0; z-index: 25;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: clamp(10px, 2.6vw, 28px);
+    background: radial-gradient(ellipse at 74% 78%, rgba(18, 12, 18, .36) 0%, rgba(10, 7, 11, .68) 100%);
+    backdrop-filter: blur(2px);
+    opacity: 0; transition: opacity .2s ease;
+    pointer-events: auto;
+    font-family: MaCardMincho, "Songti SC", SimSun, serif;
+    user-select: none;
+  }
+  .ma-wait[data-open="true"] { opacity: 1; }
+  .ma-wait[data-open="false"] { pointer-events: none; }
+  .ma-wait[data-minimized="true"] {
+    background: transparent; backdrop-filter: none; pointer-events: none;
+    padding: clamp(8px, 1.5vw, 16px);
+  }
+  .ma-wait-row {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; width: 100%;
+  }
+  .ma-wait-clock {
+    --clock-w: clamp(300px, 34vw, 430px);
+    box-sizing: border-box;
+    position: relative; flex: 0 1 auto;
+    width: var(--clock-w); aspect-ratio: 465 / 151;
+    background: url('/api/plugins/manosaba/resource/UI/Sprites/ClockBase.png') center / 100% 100% no-repeat;
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+    padding: calc(var(--clock-w) * .045) calc(var(--clock-w) * .15) calc(var(--clock-w) * .045) calc(var(--clock-w) * .305);
+    color: #f6e9dc; text-shadow: 0 1px 3px #090609;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55));
+  }
+  .ma-wait-label {
+    font-size: clamp(12px, 1.2vw, 15px); font-weight: 600; letter-spacing: .05em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ma-wait-meta {
+    font-size: clamp(11px, .95vw, 13px); color: #d8c2b2; letter-spacing: .04em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ma-wait-corner {
+    box-sizing: border-box;
+    margin-left: auto; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    pointer-events: auto;
+  }
+  .ma-wait-owl {
+    width: clamp(54px, 7.6vw, 96px); height: clamp(54px, 7.6vw, 96px);
+    object-fit: contain; pointer-events: none;
+    filter: drop-shadow(0 0 12px rgba(255, 245, 240, .28)) drop-shadow(0 4px 12px rgba(0, 0, 0, .65));
+    animation: ma-owl-spin 1.5s linear infinite;
+  }
+  @keyframes ma-owl-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes ma-owl-pulse { 0%,100% { opacity: .62; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ma-wait-owl { animation: ma-owl-pulse 1.8s ease-in-out infinite; }
+  }
+  .ma-wait-bar {
+    position: relative; width: clamp(138px, 16vw, 224px); height: 9px;
+    background: rgba(255, 255, 255, .24);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .55);
+  }
+  .ma-wait-bar::before, .ma-wait-bar::after {
+    content: ''; position: absolute; top: 50%; width: 2px; height: 22px;
+    background: rgba(255, 255, 255, .94); transform: translateY(-50%);
+  }
+  .ma-wait-bar::before { left: -2px; }
+  .ma-wait-bar::after { right: -2px; }
+  .ma-wait-fill {
+    width: 0%; height: 100%; background: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 246, 236, .65);
+    transition: width .24s ease-out;
+  }
+  .ma-wait-actions {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+    margin-top: 2px;
+  }
+  .ma-wait-btn {
+    appearance: none; cursor: pointer; touch-action: manipulation;
+    padding: 3px 10px; min-height: 28px;
+    border: 1px solid rgba(214, 180, 152, .52); border-radius: 3px;
+    background: rgba(24, 15, 20, .86); color: #f4e6d7;
+    font: 600 12px/1.3 MaCardMincho, "Songti SC", SimSun, serif;
+    letter-spacing: .04em; text-shadow: 0 1px 2px #0b070a;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .ma-wait-btn:hover, .ma-wait-btn:focus-visible {
+    background: rgba(94, 38, 48, .92); border-color: #ebd0b8; outline: none;
+  }
+  .ma-wait-btn-cancel {
+    border-color: rgba(217, 134, 134, .65); color: #ffd9d9;
+  }
+  .ma-wait[data-minimized="true"] .ma-wait-clock { display: none; }
+  .ma-wait[data-minimized="true"] .ma-wait-corner {
+    flex-direction: row; align-items: center; gap: 8px;
+    padding: 6px 10px; border-radius: 6px;
+    border: 1px solid rgba(188, 152, 128, .55);
+    background: rgba(18, 12, 16, .88);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .55);
+  }
+  .ma-wait[data-minimized="true"] .ma-wait-owl { width: 26px; height: 26px; }
+  .ma-wait[data-minimized="true"] .ma-wait-bar { display: none; }
+  .ma-wait-mini-text {
+    display: none; font-size: 12px; color: #f2e4d6; letter-spacing: .03em;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .ma-wait[data-minimized="true"] .ma-wait-mini-text { display: inline; }
+  @media (max-width: 600px) {
+    .ma-wait-row { flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
+    .ma-wait-clock { --clock-w: min(312px, 90vw); align-self: flex-start; }
+    .ma-wait-btn { min-height: 36px; padding: 4px 12px; }
+  }
+  .ma-ledger-list button[data-arranging="true"] { border-left: 3px solid #d7a66e; }
+  .ma-docked .ma-controls {flex:none}
+  .ma-ledger {box-sizing:border-box;width:min(54rem,calc(100vw - 28px));height:min(38rem,calc(100dvh - 28px));
+    max-width:none;max-height:none;padding:0;overflow:hidden;color:#322522;background:#e9dac5;border:1px solid #b99e80;
+    outline:3px double #6f4444;outline-offset:3px;box-shadow:0 16px 55px #030203b0;font:15px/1.6 Georgia,"Songti SC","SimSun",serif}
+  .ma-ledger[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+  .ma-ledger::backdrop {background:#100b10bb}
+  .ma-ledger header {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:.55rem 1.1rem;
+    background:linear-gradient(110deg,#32171d,#532529 66%,#30161b);color:#fff1dc;border-bottom:3px double #9a7965}
+  .ma-ledger h2,.ma-ledger h3,.ma-ledger p {margin:0}
+  .ma-ledger h2 {font-size:1.25rem;letter-spacing:.15em}
+  .ma-ledger h3 {font-size:1rem}
+  .ma-ledger-grid {display:grid;grid-template-columns:minmax(10rem,27%) minmax(0,1fr);min-height:0}
+  .ma-ledger-list {background:#291f23;color:#f3e4d1;overflow:auto;scrollbar-color:#76535a #291f23;
+    padding:.45rem;border-right:3px double #9c765f}
+  .ma-ledger button,.ma-ledger select {font:inherit;min-height:40px}
+  .ma-ledger button {cursor:pointer;border:1px solid #956b62;color:#4b2628;background:#f3e5d1;padding:.25rem .65rem}
+  .ma-ledger button:disabled {opacity:.55;cursor:default}
+  .ma-ledger :focus-visible {outline:2px solid #bb615c;outline-offset:2px}
+  .ma-ledger header button,.ma-ledger .ma-ledger-primary {color:#fff1dd;background:#642b34;border-color:#a6776f}
+  .ma-ledger-list button {width:100%;display:grid;text-align:left;color:inherit;background:transparent;border:1px solid transparent;
+    border-bottom-color:#70525a;padding:.45rem .55rem;min-width:0}
+  .ma-ledger-list button[aria-pressed="true"] {background:#64313b;border-color:#a97571}
+  .ma-ledger-list small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.86}
+  .ma-ledger-detail {min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+    padding:0 .85rem;background:radial-gradient(ellipse at 0 50%,#b58d5f34,transparent 62%),linear-gradient(110deg,#ead9be,#f3e7d5 48%,#e6d2b8)}
+  .ma-ledger-heading,.ma-ledger-actions,.ma-ledger-modes,.ma-ledger-confirm div {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+  .ma-ledger-heading,.ma-ledger-actions {padding:.55rem 0;justify-content:space-between;min-width:0}
+  .ma-ledger-actions button:last-child {margin-left:auto}
+  .ma-ledger-heading {border-bottom:1px solid #b69b82}
+  .ma-ledger-actions {border-top:1px solid #b69b82}
+  .ma-ledger-modes button[aria-pressed="true"] {background:#692d38;color:#fff0dd}
+  .ma-ledger-versions {max-width:9rem;color:#462526;background:#f4e8d6;border:1px solid #956b62}
+  .ma-ledger-scroll {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#a07365 #eadecd}
+  .ma-ledger-text {margin:0;padding:.85rem .5rem .85rem .1rem;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+  #ma-ledger-map {margin-top:.7rem;background:#fff7e966;border-left:3px solid #843b44;color:#57272f}
+  #ma-ledger-map summary {padding:.5rem .7rem;cursor:pointer;font-weight:bold}
+  #ma-ledger-map summary small {display:block;margin-left:1rem;color:#664f42;font-weight:normal}
+  #ma-ledger-map button {display:grid;grid-template-columns:4.8rem 1fr auto;align-items:center;gap:.4em;
+    text-align:left;min-height:34px;width:100%;color:#402622;padding:.28em .65em;background:transparent;border:none;border-top:1px solid #b99d8055}
+  #ma-ledger-map button:is(:hover,:focus-visible) {background:#772e3914;color:#782535}
+  #ma-ledger-map button small {font:12px/1.5 Georgia,serif;color:#775d51;font-variant-numeric:tabular-nums}
+  #ma-ledger-map button small:last-child {text-align:right;overflow-wrap:anywhere;max-width:15rem}
+  #ma-ledger-map button span::before {content:'▶';font:10px sans-serif;color:#863b46;margin-right:.55em}
+  #ma-replay {box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;
+    margin:0;color:#f5e6ce;background:#100d10;overflow:hidden;font:14px/1.5 MaCardMincho,SimSun,serif}
+  #ma-replay iframe {position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+  #ma-replay output {position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:max-content;max-width:85%;padding:.6rem 1rem;text-align:center;background:#281c21f2;border:1px solid #b69375}
+  #ma-replay output:empty {display:none}
+  @media(max-width:560px) {
+    #ma-ledger-map button {grid-template-columns:3.8rem 1fr;min-height:44px}
+    #ma-ledger-map button small:last-child {grid-column:2;text-align:left}
+  }
+  .ma-ledger-text[data-raw] {font-family:Consolas,"Noto Sans Mono CJK SC",monospace;font-size:.87rem}
+  .ma-ledger-editor {box-sizing:border-box;min-width:0;min-height:0;width:100%;margin:.7rem 0;
+    padding:.7rem .8rem;resize:none;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;
+    font:inherit;font-size:max(16px,1em);color:#392221;background:#fff8eac9;border:1px solid #a07365}
+  .ma-ledger #ma-ledger-confirm-delete {background:#812e38}
+  .ma-ledger-list[inert] {opacity:.78}
+  .ma-ledger-footer output {color:#762f38;padding:.25rem 0;display:block;font-size:.87rem}
+  .ma-ledger-footer output:empty {display:none}
+  .ma-ledger-confirm {padding:.4rem 0;border-top:1px solid #956b62}
+  .ma-ledger-confirm div {justify-content:flex-end;margin-top:.35rem}
+  .ma-ledger [hidden] {display:none!important}
+  .ma-controls {
+    --ma-button-highlight:url('/api/plugins/manosaba/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png');
+    display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;box-sizing:border-box;
+    min-height:36px;padding:1px max(12px,env(safe-area-inset-right)) 1px max(12px,env(safe-area-inset-left));
+    border-top:1px solid #60483b;background:linear-gradient(#1d171bf5,#110e12fa);
+    color:#f1e3d4;font:14px/1.35 MaCardMincho,"Songti SC",SimSun,serif;
+  }
+  .ma-controls button {
+    --ma-button-art:url('/api/plugins/manosaba/resource/RepoPublic/UI_Common/ButtonBase_Default.png');
+    display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+    min-width:7.8em;min-height:33px;padding:0 1.35em;appearance:none;border:0;
+    background:transparent var(--ma-button-art) center / 100% 30px no-repeat;
+    color:inherit;font:inherit;font-weight:600;letter-spacing:.04em;white-space:nowrap;
+    text-shadow:0 1px 2px #130e12;cursor:pointer;touch-action:manipulation;
+  }
+  @media (hover:hover) {
+    .ma-controls button:enabled:hover {--ma-button-art:var(--ma-button-highlight)}
+  }
+  .ma-controls button:is(:focus-visible,:active,[aria-pressed="true"]):enabled {
+    --ma-button-art:var(--ma-button-highlight);
+  }
+  .ma-controls button:focus-visible {outline:2px solid #e2c3a1;outline-offset:-2px}
+  .ma-controls button:disabled {opacity:.55;cursor:default}
+  .ma-controls [hidden] { display: none; }
+  .ma-card[data-gallery] :is(#ma-history,#ma-take,#ma-retry-director) {display:none}
+  #ma-retry-director {color:#ffe2a6}
+  .ma-controls output {min-width:0;margin-inline-start:auto;overflow-wrap:anywhere;text-align:end;color:#c6b3a5;font-size:.9em}
+  .ma-controls output:empty {display:none}
+  @media (pointer:coarse), (max-width:600px) {
+    .ma-controls button {min-height:44px}
+  }
+  @media (max-width:600px) {
+    .ma-controls {gap:0 3px;padding-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))}
+    .ma-controls button {min-width:0;padding-inline:clamp(10px,3.5vw,18px);font-size:clamp(12px,3.5vw,14px)}
+    .ma-controls:has(#ma-retry-director:not([hidden])) button {flex:1 0 auto;padding-inline:1.4vw}
+    .ma-controls output {flex-basis:100%;padding:0 3px 3px}
+  }
+  @media (max-width: 560px) {
+    .ma-ledger-grid {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+    .ma-ledger-list {display:flex;border-right:0;border-bottom:3px double #9c765f;gap:.25rem;max-height:5rem}
+    .ma-ledger-list button {flex:0 0 8.5rem}
+    .ma-ledger-detail {padding:0 .55rem}
+    .ma-ledger-heading,.ma-ledger-actions {padding:.35rem 0}
+  }
+  @media (pointer:coarse) and (min-aspect-ratio:2/1) {
+    .ma-card:is(.ma-docked,.ma-expanded) {flex-direction:row}
+    .ma-card:is(.ma-docked,.ma-expanded) .ma-controls {
+      flex:0 0 clamp(100px,16%,132px);min-height:0;flex-flow:column nowrap;align-items:stretch;
+      justify-content:safe center;gap:4px;padding:6px 4px;overflow-y:auto;border-top:0;border-left:1px solid #60483b;
+    }
+    .ma-card:is(.ma-docked,.ma-expanded) .ma-controls button {flex:none;min-width:0;padding-inline:3px}
+    .ma-card:is(.ma-docked,.ma-expanded) .ma-controls output {flex:none;margin:0;padding:0;text-align:center}
+  }
+</style>
+<section class="ma-card" aria-label="魔裁百破剧本舞台">
+  <div class="ma-stage-wrap">
+    <iframe id="ma-stage" title="魔裁百破可游玩舞台" allow="autoplay; fullscreen" hidden></iframe>
+    <div class="ma-wait" id="ma-wait" hidden data-phase="idle" data-open="false" data-minimized="false" role="status" aria-live="polite">
+      <div class="ma-wait-row">
+        <div class="ma-wait-clock">
+          <span class="ma-wait-label" id="ma-wait-label">正在载入舞台…</span>
+          <span class="ma-wait-meta" id="ma-wait-meta">00:00</span>
+        </div>
+        <div class="ma-wait-corner">
+          <img class="ma-wait-owl" src="/api/plugins/manosaba/resource/UI/Sprites/LoadingIcon.png" alt="" draggable="false">
+          <span class="ma-wait-mini-text" id="ma-wait-mini"></span>
+          <div class="ma-wait-bar" aria-hidden="true"><div class="ma-wait-fill" id="ma-wait-fill"></div></div>
+          <div class="ma-wait-actions">
+            <button id="ma-wait-cancel" class="ma-wait-btn ma-wait-btn-cancel" type="button" hidden>跳过编排</button>
+            <button id="ma-wait-toggle" class="ma-wait-btn" type="button">收起角标</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <dialog class="ma-ledger" id="ma-ledger" aria-labelledby="ma-ledger-title">
+    <header>
+      <h2 id="ma-ledger-title">楼层记录</h2>
+      <form method="dialog"><button type="submit">返回舞台</button></form>
+    </header>
+    <div class="ma-ledger-grid">
+      <nav class="ma-ledger-list" aria-label="聊天楼层"></nav>
+      <section class="ma-ledger-detail" aria-labelledby="ma-ledger-floor">
+        <div class="ma-ledger-heading">
+          <h3 id="ma-ledger-floor"></h3>
+          <div class="ma-ledger-modes">
+            <button id="ma-ledger-story" type="button" aria-pressed="true">剧情正文</button>
+            <button id="ma-ledger-raw" type="button" aria-pressed="false">AI 原文</button>
+            <select class="ma-ledger-versions" aria-label="回复版本" hidden></select>
+          </div>
+        </div>
+        <div class="ma-ledger-scroll" tabindex="0" aria-label="楼层内容">
+          <details id="ma-ledger-map" hidden><summary></summary><div></div></details>
+          <pre class="ma-ledger-text"></pre>
+        </div>
+        <textarea class="ma-ledger-editor" aria-label="编辑玩家发言" spellcheck="false" hidden></textarea>
+        <footer class="ma-ledger-footer">
+          <output role="status"></output>
+          <div class="ma-ledger-actions">
+            <button id="ma-ledger-delete" type="button">删除本楼</button>
+            <button id="ma-ledger-edit" class="ma-ledger-primary" type="button" hidden>编辑发言</button>
+            <button id="ma-ledger-rerun" type="button">重跑本楼</button>
+            <button id="ma-ledger-restore" type="button" hidden>从本楼继续</button>
+            <button id="ma-ledger-skip-director" class="ma-ledger-primary" type="button" hidden>先播正文</button>
+            <button id="ma-ledger-replay" class="ma-ledger-primary" type="button" title="从本楼第一句开始播放">回放本楼</button>
+          </div>
+          <div class="ma-ledger-actions" id="ma-ledger-edit-actions" hidden>
+            <button id="ma-ledger-cancel-edit" type="button">取消编辑</button>
+            <button id="ma-ledger-save" class="ma-ledger-primary" type="button">保存修改</button>
+          </div>
+          <section class="ma-ledger-confirm" aria-label="确认删除" hidden>
+            <p></p>
+            <div>
+              <button id="ma-ledger-cancel-delete" type="button">取消删除</button>
+              <button id="ma-ledger-confirm-delete" class="ma-ledger-primary" type="button">确认删除</button>
+            </div>
+          </section>
+        </footer>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="ma-replay" aria-label="只读回放">
+    <output role="alert"></output>
+  </dialog>
+  <div class="ma-controls">
+    <button id="ma-take" type="button" hidden>带入聊天草稿</button>
+    <button id="ma-expand" type="button" aria-pressed="false" hidden>全屏游玩</button>
+    <button id="ma-history" type="button" aria-haspopup="dialog" aria-controls="ma-ledger" hidden>楼层记录</button>
+    <button id="ma-retry-director" type="button" title="只补本楼表情，成功后从第一句重播" hidden>重试副导演</button>
+    <button id="ma-retry" type="button" hidden>重新连接</button>
+    <output id="ma-status" role="status" aria-live="polite">正在连接当前聊天的服务器存档…</output>
+  </div>
+</section>
+<script>
+(() => {
+  const stage = document.querySelector('#ma-stage');
+  const take = document.querySelector('#ma-take');
+  const expand = document.querySelector('#ma-expand');
+  const retry = document.querySelector('#ma-retry');
+  const status = document.querySelector('#ma-status');
+  const shell = document.querySelector('.ma-card');
+  const waitOverlay = document.querySelector('#ma-wait');
+  const waitLabel = document.querySelector('#ma-wait-label');
+  const waitMeta = document.querySelector('#ma-wait-meta');
+  const waitMini = document.querySelector('#ma-wait-mini');
+  const waitFill = document.querySelector('#ma-wait-fill');
+  const waitCancel = document.querySelector('#ma-wait-cancel');
+  const waitToggle = document.querySelector('#ma-wait-toggle');
+  const historyMenu = document.querySelector('#ma-history');
+  const retryDirector = document.querySelector('#ma-retry-director');
+  const ledger = document.querySelector('#ma-ledger');
+  const floorList = ledger.querySelector('.ma-ledger-list');
+  const floorReturn = ledger.querySelector('header button');
+  const floorTitle = ledger.querySelector('#ma-ledger-floor');
+  const floorText = ledger.querySelector('.ma-ledger-text');
+  const floorScroll = ledger.querySelector('.ma-ledger-scroll');
+  const floorMap = ledger.querySelector('#ma-ledger-map');
+  const replayDialog = document.querySelector('#ma-replay');
+  const floorStory = ledger.querySelector('#ma-ledger-story');
+  const floorRaw = ledger.querySelector('#ma-ledger-raw');
+  const floorVersion = ledger.querySelector('.ma-ledger-versions');
+  const floorReplay = ledger.querySelector('#ma-ledger-replay');
+  const floorRestore = ledger.querySelector('#ma-ledger-restore');
+  const skipRestoreDirector = ledger.querySelector('#ma-ledger-skip-director');
+  const floorRerun = ledger.querySelector('#ma-ledger-rerun');
+  const floorDelete = ledger.querySelector('#ma-ledger-delete');
+  const floorEdit = ledger.querySelector('#ma-ledger-edit');
+  const editor = ledger.querySelector('.ma-ledger-editor');
+  const editActions = ledger.querySelector('#ma-ledger-edit-actions');
+  const editCancel = ledger.querySelector('#ma-ledger-cancel-edit');
+  const editSave = ledger.querySelector('#ma-ledger-save');
+  const removePrompt = ledger.querySelector('.ma-ledger-confirm');
+  const removeCancel = ledger.querySelector('#ma-ledger-cancel-delete');
+  const removeConfirm = ledger.querySelector('#ma-ledger-confirm-delete');
+  const floorNotice = ledger.querySelector('output');
+  if (new URLSearchParams(location.search).get('dock')==='chat') shell.classList.add('ma-docked');
+  const channel = 'manosaba.stage.v1';
+  let session = currentSession(true);
+  try {
+    const owner = window.frameElement?.dataset;
+    if (owner?.avatar && owner.chatId) session = Object.freeze({avatar:owner.avatar,chatId:owner.chatId});
+  } catch { /* An isolated greeting cannot read the host frame. */ }
+  let stageOrigin;
+  let pending;
+  let retryTimer, connection, retryDelay = 800, unanswered = 0, connected = false, suspended = false;
+  let closePopover, closeHandheld, phoneStage = false;
+  let picked, version, viewRaw=false, deleteTarget, editTarget, working=false, historyBusy=false;
+  let waitState = { phase: 'idle', startedAt: 0, phaseStartedAt: 0, streamedChars: 0, dualApi: false, floorIndex: null, canCancel: false };
+  let waitTickTimer = null, waitHideTimer = null, waitSettleTimer = null, waitMinimized = false;
+
+  const formatClock = ms => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  };
+  function stopWaitTimers() {
+    if (waitTickTimer) { clearInterval(waitTickTimer); waitTickTimer = null; }
+    if (waitHideTimer) { clearTimeout(waitHideTimer); waitHideTimer = null; }
+    if (waitSettleTimer) { clearTimeout(waitSettleTimer); waitSettleTimer = null; }
+  }
+  function waitProgress(state, now) {
+    const elapsed = state.startedAt ? Math.max(0, (now - state.startedAt) / 1000) : 0;
+    const phaseElapsed = state.phaseStartedAt ? Math.max(0, (now - state.phaseStartedAt) / 1000) : elapsed;
+    if (state.phase === 'writing') {
+      const cap = state.dualApi ? 62 : 82;
+      const byChars = state.streamedChars > 0 ? 10 + (cap - 10) * (1 - Math.exp(-state.streamedChars / 650)) : 0;
+      const byTime = 10 + (cap - 18) * (1 - Math.exp(-phaseElapsed / 18));
+      return Math.min(cap, Math.max(byChars, byTime));
+    }
+    if (state.phase === 'directing') return 66 + 24 * (1 - Math.exp(-phaseElapsed / 22));
+    if (state.phase === 'committing') return 93;
+    if (state.phase === 'settling') return 97;
+    if (state.phase === 'loading') return 25 + 60 * (1 - Math.exp(-phaseElapsed / 4));
+    if (state.phase === 'done') return 100;
+    return 0;
+  }
+  function waitCopy(state, now) {
+    const clock = formatClock(state.startedAt ? now - state.startedAt : 0);
+    const phaseClock = state.phaseStartedAt ? formatClock(now - state.phaseStartedAt) : clock;
+    const total = state.startedAt && state.phaseStartedAt - state.startedAt >= 1000 ? ' · 总计 ' + clock : '';
+    const floorTag = Number.isInteger(state.floorIndex) ? '第 ' + state.floorIndex + ' 楼 · ' : '';
+    if (state.phase === 'writing') {
+      const chars = state.streamedChars > 0 ? ' · 已生成 ' + state.streamedChars + ' 字' : '';
+      return { label: '正在构思剧情正文…', meta: clock + chars, mini: '生文中 ' + clock };
+    }
+    if (state.phase === 'directing') {
+      return { label: '副导演正在编排分镜与表情…', meta: floorTag + '编排 ' + phaseClock + total, mini: '编排中 ' + phaseClock };
+    }
+    if (state.phase === 'committing' || state.phase === 'settling') {
+      return { label: '正在同步节点并预热画面…', meta: floorTag + '载入 ' + phaseClock + total, mini: '载入中 ' + phaseClock };
+    }
+    if (state.phase === 'loading') {
+      return { label: '正在载入正篇舞台…', meta: clock, mini: '载入中 ' + clock };
+    }
+    return { label: '演出已就绪', meta: clock, mini: '已就绪' };
+  }
+  function paintWait() {
+    if (waitState.phase === 'idle') return;
+    const now = Date.now();
+    const copy = waitCopy(waitState, now);
+    waitLabel.textContent = copy.label;
+    waitMeta.textContent = copy.meta;
+    waitMini.textContent = copy.mini;
+    waitFill.style.width = Math.round(waitProgress(waitState, now)) + '%';
+    waitCancel.hidden = !waitState.canCancel;
+    const restoringFloor=ledger.open && working && waitState.floorIndex===picked?.index;
+    skipRestoreDirector.hidden=!(restoringFloor && waitState.phase==='directing' && waitState.canCancel);
+    if(!skipRestoreDirector.hidden){
+      const notice=copy.label+'（'+copy.meta+'）可先播正文，稍后再补表情。';
+      if(floorNotice.textContent!==notice)floorNotice.textContent=notice;
+    }else if(restoringFloor && ['committing','settling'].includes(waitState.phase)){
+      floorNotice.textContent=copy.label;
+    }
+    waitOverlay.dataset.phase = waitState.phase;
+    waitOverlay.dataset.minimized = String(waitMinimized);
+    waitToggle.textContent = waitMinimized ? '展开' : '收起角标';
+    if (waitState.phase === 'writing' || waitState.phase === 'directing' || waitState.phase === 'committing') {
+      status.textContent = copy.label + '（' + copy.meta + '）';
+    }
+  }
+  function hideWait(smooth = false) {
+    skipRestoreDirector.hidden=true;
+    const prevPhase = waitState.phase;
+    if (waitTickTimer) { clearInterval(waitTickTimer); waitTickTimer = null; }
+    if (waitSettleTimer) { clearTimeout(waitSettleTimer); waitSettleTimer = null; }
+    if (waitHideTimer) { clearTimeout(waitHideTimer); waitHideTimer = null; }
+    if (waitOverlay.hidden) { waitState = { phase: 'idle' }; return; }
+    if (!smooth && retry.hidden && ['writing', 'directing', 'committing'].includes(prevPhase)) {
+      status.textContent = '上一轮已结束，请在舞台继续。';
+    }
+    if (smooth) {
+      waitState = { ...waitState, phase: 'done', canCancel: false };
+      paintWait();
+      waitHideTimer = setTimeout(() => {
+        waitOverlay.dataset.open = 'false';
+        waitHideTimer = setTimeout(() => {
+          waitOverlay.hidden = true;
+          waitState = { phase: 'idle' };
+          waitMinimized = false;
+          waitOverlay.dataset.minimized = 'false';
+        }, 210);
+      }, 120);
+      return;
+    }
+    waitOverlay.dataset.open = 'false';
+    waitHideTimer = setTimeout(() => {
+      waitOverlay.hidden = true;
+      waitState = { phase: 'idle' };
+      waitMinimized = false;
+      waitOverlay.dataset.minimized = 'false';
+    }, 210);
+  }
+  // The old document acknowledges the restore request before the new one
+  // has drawn anything. Only the requested node can finish the transition.
+  function checkSettledFloor(previousDocument) {
+    const target=waitState.nodeId;
+    if(waitState.phase!=='settling' || !target || !window.getManosabaSession() || suspended)return;
+    const current=stage.contentWindow?.getManosabaPublicContext?.();
+    if(current?.nodeId===target && !['loading','error'].includes(current.phase)){
+      hideWait(true);
+      refreshGuidance(current);
+      return;
+    }
+    hideWait(false);
+    retry.hidden=false;
+    if(!current || current.phase==='loading' || current.nodeId===target || stage.contentDocument!==previousDocument){
+      status.textContent='新楼已保存，舞台还未就绪。可点「重新连接」读取。';
+      return;
+    }
+    // Navigation was interrupted. Reload just this frame once. The fresh
+    // reader checks currentNode and resume again and never restores a branch.
+    const url=new URL(stage.src);
+    url.searchParams.set('restoreNode',target);
+    status.textContent='新楼已保存，正在重新打开本楼画面…';
+    stage.src=url.href;
+  }
+  function applyWaitState(next) {
+    const phase = next?.phase || 'idle';
+    if (phase === 'idle') {
+      if (waitState.phase === 'settling') return;
+      hideWait(false);
+      return;
+    }
+    if (waitHideTimer) { clearTimeout(waitHideTimer); waitHideTimer = null; }
+    if (waitSettleTimer) { clearTimeout(waitSettleTimer); waitSettleTimer = null; }
+    const now = Date.now();
+    const sameCycle = waitState.phase !== 'idle' && waitState.phase !== 'done';
+    waitState = {
+      phase,
+      startedAt: next.startedAt || (sameCycle ? waitState.startedAt : now) || now,
+      phaseStartedAt: next.phaseStartedAt || (waitState.phase === phase ? waitState.phaseStartedAt : now) || now,
+      streamedChars: Number.isFinite(next.streamedChars) ? next.streamedChars : (phase === 'writing' ? (waitState.streamedChars || 0) : 0),
+      dualApi: Boolean(next.dualApi ?? waitState.dualApi),
+      floorIndex: Number.isInteger(next.floorIndex) ? next.floorIndex : waitState.floorIndex,
+      nodeId: next.nodeId,
+      canCancel: Boolean(next.canCancel),
+    };
+    if (waitOverlay.hidden) {
+      waitOverlay.hidden = false;
+      requestAnimationFrame(() => { if (waitState.phase !== 'idle') waitOverlay.dataset.open = 'true'; });
+    } else {
+      waitOverlay.dataset.open = 'true';
+    }
+    paintWait();
+    if (!waitTickTimer) waitTickTimer = setInterval(paintWait, 250);
+    if (phase === 'settling') {
+      const previousDocument=stage.contentDocument;
+      waitSettleTimer = setTimeout(() => checkSettledFloor(previousDocument), 12000);
+    }
+  }
+  waitToggle.addEventListener('click', () => {
+    waitMinimized = !waitMinimized;
+    paintWait();
+  });
+  waitCancel.addEventListener('click', () => {
+    if (!window.getManosabaSession()) return;
+    waitCancel.disabled = true;
+    try { window.parent.manosabaWait?.cancelArrange?.(); }
+    finally { setTimeout(() => { waitCancel.disabled = false; }, 600); }
+  });
+  window.addEventListener('manosaba:wait-state', event => applyWaitState(event.detail));
+  skipRestoreDirector.onclick=()=>{
+    if(!ledger.open || !working || waitState.floorIndex!==picked?.index ||
+       waitState.phase!=='directing' || !waitState.canCancel || !window.getManosabaSession())return;
+    if(window.parent.manosabaWait?.cancelArrange?.()){
+      skipRestoreDirector.hidden=true;
+      floorNotice.textContent='正在载入已保存的正文…';
+    }
+  };
+
+  function currentSession(verifyCard = false) {
+    try {
+      if (!window.frameElement?.isConnected) return null;
+      const context = window.parent.SillyTavern?.getContext?.();
+      const character = context?.characters?.[context.characterId];
+      if (verifyCard && character?.name !== '魔裁百破' &&
+          !character?.data?.extensions?.regex_scripts?.some(rule => rule.id === 'cb627360-d134-49e9-8beb-78b3c58adb6c')) return null;
+      const avatar = character?.avatar;
+      const chatId = context?.getCurrentChatId?.() || context?.chatId;
+      if (!context?.groupId && typeof avatar === 'string' && avatar && typeof chatId === 'string' && chatId) {
+        return Object.freeze({ avatar, chatId });
+      }
+    } catch { /* This renderer may be isolated from the host. */ }
+    return null;
+  }
+
+  window.getManosabaSession = () => {
+    const current = currentSession(!session);
+    if (!session && current) session = current;
+    return session && current?.avatar === session.avatar && current.chatId === session.chatId ? session : null;
+  };
+  if (window.parent.manosabaChatGames) {
+    const games=window.parent.manosabaChatGames;
+    window.manosabaChatGames={
+      list:()=>games.list(window.getManosabaSession()),
+      take:()=>games.take(window.getManosabaSession()),
+      open:action=>games.open(window.getManosabaSession(),action),
+    };
+  }
+  function floorAPI() {
+    const scope=window.getManosabaSession();
+    const api=scope && window.parent.manosabaFloorHistory;
+    return api?.read ? {api,scope} : {};
+  }
+  // Only keep a guide for the selected receipt. The reply index can change
+  // on deletion or swipe, so never use it as a key for original footage.
+  let reel,reviewFrame,resumeStage;
+  function updateFloorMap(data){
+    const id=data?.performanceNode;
+    if(reel?.id!==id){
+      reel=undefined;
+      floorMap.open=false;
+      floorMap.querySelector('div').replaceChildren();
+      if(id){
+        const selected=reel={id,loading:true};
+        Promise.resolve().then(()=>stage.contentWindow.getManosabaFloorPerformance(id)).then(guide=>{
+          if(reel!==selected || !guide)return;
+          selected.guide=guide;
+          const note=document.createElement('small');
+          note.textContent=guide.position+' · '+guide.pages+' 页 · 可选片段回放，不改变进度';
+          floorMap.querySelector('summary').replaceChildren('原作演出　'+guide.title,note);
+          let page=1;
+          for(const segment of guide.segments){
+            const button=document.createElement('button');
+            button.type='button';
+            button.dataset.sourceId=segment.from;
+            const range=document.createElement('small'),label=document.createElement('span'),cg=document.createElement('small');
+            range.textContent=page+' – '+(page+segment.pages-1);
+            page+=segment.pages;
+            label.textContent=segment.label;
+            cg.textContent=segment.stills.length?'CG '+segment.stills.join(' · '):'立绘与背景';
+            button.append(range,label,cg);
+            button.onclick=()=>openReplay(selected,segment);
+            floorMap.querySelector('div').append(button);
+          }
+        }).catch(()=>{selected.failed=true;}).finally(()=>{
+          if(reel!==selected)return;
+          selected.loading=false;
+          if(ledger.open)refreshHistory();
+        });
+      }
+    }
+    floorMap.hidden=!!editTarget || viewRaw || !reel?.guide;
+    if(reel?.failed)floorNotice.textContent='暂时无法读取演出记录，请重新打开本楼。';
+  }
+  async function openReplay(selected,segment){
+    const {api,scope}=floorAPI();
+    if(!selected || selected!==reel || selected.loading || selected.failed || !api || working || historyBusy || replayDialog.open ||
+        (segment && !selected.guide?.segments.includes(segment)) ||
+        deleteTarget || editTarget || api.read(scope,picked.index,picked.key,version)?.performanceNode!==selected.id)return;
+    const {floors,busy}=api.entries(scope);
+    const entry=floors.find(row=>row.key===picked.key && row.index===picked.index);
+    if(busy || !entry)return;
+    if(!segment && entry.current && version===entry.version){
+      working=true;
+      floorNotice.textContent='';
+      refreshHistory();
+      try{
+        if(await stage.contentWindow.replayManosabaCurrentFloor?.(selected.id)){
+          ledger.close();
+          stage.focus();
+        }else floorNotice.textContent='请等舞台就绪，再回放当前楼。';
+      }catch{floorNotice.textContent='暂时无法回放当前楼，请刷新舞台后重试。';}
+      finally{working=false;refreshHistory();}
+      return;
+    }
+    const url=new URL(stage.src);
+    url.search=new URLSearchParams({play:'1',mode:'stage',embed:'tavern',...scope,historyNode:selected.id});
+    if(segment)url.searchParams.set('sourceId',segment.from);
+    resumeStage??=stage.contentWindow.pauseManosabaForReplay();
+    const frame=reviewFrame=document.createElement('iframe');
+    frame.id='ma-replay-stage';
+    frame.title='第 '+picked.index+' 楼回放';
+    frame.allow='autoplay';
+    replayDialog.setAttribute('aria-label',['只读回放','第 '+picked.index+' 楼',segment?.label || selected.guide?.title].filter(Boolean).join(' · '));
+    replayDialog.querySelector('output').textContent='';
+    frame.src=url.href;
+    replayDialog.append(frame);
+    replayDialog.showModal();
+  }
+  replayDialog.onclose=()=>{
+    reviewFrame?.remove();
+    reviewFrame=undefined;
+  };
+  window.addEventListener('message',event=>{
+    if(!reviewFrame || event.origin!==stageOrigin || event.source!==reviewFrame.contentWindow ||
+        event.data?.channel!==channel)return;
+    if(event.data.type==='replay-ended' || event.data.type==='replay-close')replayDialog.close();
+    else if(event.data.type==='replay-error'){
+      reviewFrame.remove();
+      reviewFrame=undefined;
+      replayDialog.close();
+      floorNotice.textContent='本次回放未能载入，原进度已保留。';
+    }
+  });
+  function refreshDirector(){
+    const {api,scope}=floorAPI();
+    const id=api?.undirectedNode?.(scope);
+    retryDirector.hidden=!id;
+    retryDirector.value=id || '';
+  }
+  retryDirector.onclick=async()=>{
+    const {api,scope}=floorAPI(),id=retryDirector.value;
+    if(!id || !api || retryDirector.disabled)return;
+    retryDirector.disabled=true;
+    status.textContent='副导演正在补表情，成功后从本楼第一句重播。';
+    try{
+      const played=await api.retryDirector(scope,id);
+      status.textContent=played?'表情已补好，正在回放本楼。':'本楼未重播。请确认副连接可用，稍后重试。';
+      if(played)stage.focus();
+    }catch{
+      status.textContent='补编未完成，正文和进度已保留。可以再次重试。';
+    }finally{
+      retryDirector.disabled=false;
+      refreshDirector();
+    }
+  };
+  function refreshHistory() {
+    refreshDirector();
+    const {api,scope}=floorAPI();
+    historyMenu.hidden = !api;
+    if (!ledger.open) return;
+    if (!api) { ledger.close(); return; }
+    const {floors,busy}=api.entries(scope);
+    historyBusy=busy;
+    const item=floors.find(floor=>floor.key===picked?.key) || floors.find(floor=>floor.current) || floors.at(-1);
+    if (deleteTarget && (deleteTarget.key!==item?.key || deleteTarget.index!==item.index ||
+        deleteTarget.version!==item.version)) deleteTarget=undefined;
+    if (item?.key!==picked?.key) {
+      version=item?.version;
+      deleteTarget=undefined;
+      viewRaw=false;
+      floorScroll.scrollTop=0;
+    }
+    picked=item;
+    floorList.inert=!!editTarget || working;
+    const previousFocus=document.activeElement?.dataset.floorKey;
+    floorList.replaceChildren();
+    const list=document.createDocumentFragment();
+    for (const entry of floors) {
+      const button=document.createElement('button');
+      const title=document.createElement('span');
+      const excerpt=document.createElement('small');
+      button.type='button';
+      button.dataset.floorKey=String(entry.key);
+      button.setAttribute('aria-pressed',String(entry.key===item?.key));
+      if (entry.current) button.setAttribute('aria-current','true');
+      if (entry.arranging) button.dataset.arranging='true';
+      title.textContent='第'+entry.index+'楼 · '+(entry.user?'玩家':'AI 回复')+(entry.arranging?' · 编排中…':entry.current?' · 当前':'');
+      excerpt.textContent=entry.excerpt;
+      button.append(title,excerpt);
+      button.onclick=()=>{
+        if(editTarget || working)return;
+        picked=entry;
+        version=entry.version;
+        viewRaw=false;
+        deleteTarget=undefined;
+        floorScroll.scrollTop=0;
+        floorNotice.textContent='';
+        refreshHistory();
+      };
+      list.append(button);
+    }
+    floorList.append(list);
+    if (previousFocus) [...floorList.children].find(button=>button.dataset.floorKey===previousFocus)?.focus({preventScroll:true});
+
+    let data=item && api.read(scope,item.index,item.key,version);
+    if (item && !data && version!==item.version) {
+      version=item.version;
+      data=api.read(scope,item.index,item.key,version);
+    }
+    floorTitle.textContent=editTarget ? '第 '+editTarget.index+' 楼 · 编辑玩家发言' :
+      item ? '第 '+item.index+' 楼' : '尚无聊天楼层';
+    const editing=!!editTarget;
+    floorStory.parentElement.hidden=editing;
+    floorScroll.hidden=editing;
+    updateFloorMap(data);
+    editor.hidden=editActions.hidden=!editing;
+    editor.readOnly=editCancel.disabled=working;
+    editSave.disabled=busy || working || !editor.value.trim() || !editing ||
+      editTarget.key!==item?.key || editTarget.index!==item.index || editor.value===editTarget.original;
+    floorDelete.parentElement.hidden=editing || !!deleteTarget;
+    floorStory.hidden=floorRaw.hidden=!data;
+    floorStory.setAttribute('aria-pressed',String(!viewRaw));
+    floorRaw.setAttribute('aria-pressed',String(viewRaw));
+    floorRaw.textContent=item?.user?'玩家原文':'AI 原文';
+    floorVersion.hidden=!(data?.versions>1);
+    if (data?.versions!==floorVersion.options.length) {
+      floorVersion.replaceChildren(...(data ? Array.from({length:data.versions},(_,i)=>new Option('第 '+(i+1)+' 版',String(i))) : []));
+    }
+    floorVersion.value=String(version ?? 0);
+    floorText.toggleAttribute('data-raw',viewRaw);
+    const words=data ? (viewRaw ? data.raw : data.story || '这一楼没有可播放的正文。') :
+      item ? item.excerpt || '当前版本不可用，仍可删除本楼。' : '';
+    if (floorText.textContent!==words) floorText.textContent=words;
+    floorDelete.hidden=!item;
+    floorEdit.hidden=!data?.editable || !api.edit;
+    floorReplay.hidden=!data?.performanceNode;
+    floorReplay.title=item?.current && version===item.version?'从楼首重播，读完后继续行动':'只读回看，不切换当前楼';
+    floorRestore.hidden=!data?.replayable || !!(reel?.loading || reel?.failed || reel?.guide);
+    floorRerun.hidden=!data?.rerunnable;
+    floorRestore.disabled=floorReplay.disabled=floorRerun.disabled=floorDelete.disabled=floorEdit.disabled=removeConfirm.disabled=busy || working;
+    if(reel?.loading || reel?.failed)floorReplay.disabled=true;
+    floorMap.inert=busy || working || !!deleteTarget;
+    floorReturn.disabled=working || editing;
+    removeCancel.disabled=working;
+    removePrompt.hidden=!deleteTarget;
+    if (deleteTarget) removePrompt.querySelector('p').textContent='删除第 '+deleteTarget.index+' 楼'+
+      (deleteTarget.user?'玩家发言？已有回复会保留。':' AI 回复及全部版本？若在当前分支，舞台会回到回复前。')+
+      (floors.at(-1)?.key!==deleteTarget.key?'后续楼层会重新编号。':'');
+  }
+  window.addEventListener('manosaba:floor-history',refreshHistory);
+  historyMenu.onclick=()=>{
+    if (!floorAPI().api) return;
+    picked=undefined;
+    viewRaw=false;
+    editTarget=undefined;
+    deleteTarget=undefined;
+    floorNotice.textContent='';
+    resumeStage??=stage.contentWindow?.pauseManosabaForReplay?.();
+    ledger.showModal();
+    refreshHistory();
+    const current=floorList.querySelector('[aria-pressed="true"]');
+    current?.scrollIntoView({block:'nearest',inline:'nearest'});
+    (current || floorReturn).focus({preventScroll:true});
+  };
+  floorStory.onclick=()=>{viewRaw=false;floorScroll.scrollTop=0;refreshHistory();};
+  floorRaw.onclick=()=>{viewRaw=true;floorScroll.scrollTop=0;refreshHistory();};
+  floorVersion.onchange=()=>{version=Number(floorVersion.value);floorScroll.scrollTop=0;refreshHistory();};
+  ledger.addEventListener('close',()=>{
+    if(replayDialog.open)replayDialog.close();
+    reel=undefined;
+    floorMap.hidden=true;
+    floorMap.open=false;
+    resumeStage?.();
+    resumeStage=undefined;
+  });
+  floorEdit.onclick=()=>{
+    const {api,scope}=floorAPI();
+    if(!api?.edit || !picked?.user || working)return;
+    const data=api.read(scope,picked.index,picked.key,version);
+    if(!data?.editable)return;
+    editTarget={...picked,version,raw:data.raw,original:data.story};
+    editor.value=data.story;
+    floorNotice.textContent='只修改这条发言。已有回复保留，不会自动重发。';
+    refreshHistory();
+    editor.focus();
+  };
+  editCancel.onclick=()=>{
+    editTarget=undefined;
+    editor.value='';
+    floorNotice.textContent='';
+    refreshHistory();
+    floorEdit.focus();
+  };
+  editor.oninput=()=>{
+    editSave.disabled=historyBusy || working || !editTarget || !editor.value.trim() || editor.value===editTarget.original ||
+      picked?.key!==editTarget.key || picked.index!==editTarget.index;
+  };
+  editor.onkeydown=event=>{
+    if(!event.isComposing && (event.ctrlKey || event.metaKey) && event.key==='Enter'){
+      event.preventDefault();
+      editSave.click();
+    }
+  };
+  editSave.onclick=async()=>{
+    const {api,scope}=floorAPI(), item=editTarget;
+    if(!api?.edit || !item || working || !editor.value.trim())return;
+    working=true;
+    floorNotice.textContent='正在保存…';
+    refreshHistory();
+    try {
+      if(await api.edit(scope,item.index,item.key,{...item,text:editor.value})){
+        viewRaw=false;
+        editTarget=undefined;
+        editor.value='';
+        floorNotice.textContent='第 '+item.index+' 楼已修改。';
+      } else floorNotice.textContent='楼层有变化或正在生成，修改未提交。请核对后再试。';
+    } catch { floorNotice.textContent='未能确认保存。编辑内容已保留。'; }
+    finally {working=false;refreshHistory();(editTarget?editor:floorEdit).focus();}
+  };
+  floorDelete.onclick=()=>{deleteTarget=picked;refreshHistory();removeCancel.focus();};
+  removeCancel.onclick=()=>{deleteTarget=undefined;refreshHistory();floorDelete.focus();};
+  ledger.addEventListener('cancel',event=>{
+    if (deleteTarget || editTarget || working) event.preventDefault();
+    if (editTarget && !working) editCancel.click();
+    if (deleteTarget && !working) removeCancel.click();
+  });
+  floorReplay.onclick=()=>openReplay(reel);
+  floorRestore.onclick=async()=>{
+    const {api,scope}=floorAPI(), item=picked;
+    if (!api || !item || working || historyBusy || floorRestore.hidden || deleteTarget || editTarget) return;
+    if(!window.confirm('将当前游戏进度切换到第 '+item.index+' 楼？想重看剧情，请选「回放本楼」。'))return;
+    working=true;
+    floorNotice.textContent='正在打开第 '+item.index+' 楼…';
+    refreshHistory();
+    try {
+      if (await api.replay(scope,item.index,item.key,version)) ledger.close();
+      else floorNotice.textContent='暂时无法从这楼继续。';
+    } catch { floorNotice.textContent='恢复进度失败，请稍后重试。'; }
+    finally { skipRestoreDirector.hidden=true; working=false; refreshHistory(); }
+  };
+  floorRerun.onclick=async()=>{
+    const {api,scope}=floorAPI(), item=picked;
+    if (!api || !item || working) return;
+    ledger.close();
+    const progress='正在重跑第 '+item.index+' 楼…';
+    status.textContent=progress;
+    try {
+      const generated=await api.rerun(scope,item.index,item.key);
+      if (status.textContent===progress) status.textContent=generated?'本楼的新版本已生成。':'酒馆未完成这次重跑，原回复已保留。';
+    } catch {
+      if (status.textContent===progress) status.textContent='重跑失败，请查看酒馆提示。';
+    }
+  };
+  removeConfirm.onclick=async()=>{
+    const {api,scope}=floorAPI(), item=deleteTarget;
+    if (!api || !item || item.key!==picked?.key || working) return;
+    working=true;
+    refreshHistory();
+    try {
+      if (await api.remove(scope,item.index,item.key)) {
+        deleteTarget=undefined;
+        floorNotice.textContent='第 '+item.index+' 楼已删除。';
+      } else floorNotice.textContent='目前无法删除这一楼。';
+    } catch { floorNotice.textContent='删除未能确认，请刷新后核对楼层。'; }
+    finally { working=false; refreshHistory(); }
+  };
+  refreshHistory();
+  window.getManosabaPlayerPersona = () => {
+    if (!window.getManosabaSession()) return null;
+    const context=window.parent.SillyTavern.getContext();
+    return {name:context.name1 || '',description:context.powerUserSettings?.persona_description || ''};
+  };
+  window.ensureManosabaPlayerPersona = async (profile,initial) => {
+    const scope=window.getManosabaSession();
+    if (!scope) throw new Error('聊天已切换，请重新打开人物设定');
+    const api=window.parent.manosabaPlayerPersona;
+    if (!api?.ensure) throw new Error('请更新并启用魔裁百破酒馆扩展后登记主角');
+    if (!initial && api.active(scope,profile.id)) return;
+    await api.ensure(scope,profile,initial);
+    if (scope!==window.getManosabaSession() || !api.active(scope,profile.id))
+      throw new Error('尚未切换到本局主角，请重新登记');
+  };
+  // A new card's greeting may precede its first chat JSONL on disk.
+  // Only the authenticated host can create it. Callers retry the original read after a 404.
+  window.ensureManosabaChat = async () => {
+    if (!window.getManosabaSession()) throw new Error('当前聊天已经切换。');
+    await window.parent.SillyTavern.getContext().saveChat();
+    if (!window.getManosabaSession()) throw new Error('当前聊天已经切换。');
+    return true;
+  };
+  window.exitManosabaChat = async () => {
+    if (closeHandheld) await closeHandheld();
+    if (document.fullscreenElement) await document.exitFullscreen();
+    closePopover?.();
+    const scope = window.getManosabaSession();
+    if (!scope) throw new Error('当前聊天已经切换');
+    if (window.parent.manosabaCloseChat) {
+      if (!await window.parent.manosabaCloseChat(scope)) throw new Error('请在本楼处理完毕后再退出');
+    } else {
+      const host = window.parent.SillyTavern.getContext();
+      await host.executeSlashCommandsWithOptions('/closechat');
+    }
+  };
+  window.getManosabaDirectorProfiles = () => window.getManosabaSession() ? window.parent.manosabaDirector?.profiles() ?? null : null;
+  window.setManosabaDirectorProfile = id => window.getManosabaSession() ? window.parent.manosabaDirector?.select(id) ?? null : null;
+
+  function retryConnection(message, minimum = 0) {
+    connected = false;
+    if (pending) clearTimeout(pending.timer);
+    pending = null;
+    hideWait(false);
+    status.textContent = message;
+    retry.hidden = false;
+    clearTimeout(retryTimer);
+    if (suspended || document.hidden || !navigator.onLine) return;
+    retryTimer = setTimeout(connect, Math.max(minimum,retryDelay));
+    retryDelay = Math.min(30000,retryDelay*2);
+  }
+  async function connect() {
+    if (suspended || connection) return;
+    clearTimeout(retryTimer);
+    retry.hidden = true;
+    if (!connected) take.hidden = expand.hidden = stage.hidden = true;
+    status.textContent = '正在连接当前聊天的服务器存档…';
+    const scope = window.getManosabaSession();
+    if (!scope) {
+      retryConnection('正在等待酒馆打开「魔裁百破」的单人聊天…');
+      return;
+    }
+    const controller = connection = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6500);
+    try {
+      const base = new URL('/api/plugins/manosaba/', window.parent.location.href);
+      const response = await fetch(new URL('status', base), { credentials:'same-origin', cache:'no-store', redirect:'manual', signal:controller.signal });
+      if (suspended) return;
+      if (response.status === 401 || response.type === 'opaqueredirect') {
+        retryConnection('酒馆要求登录。请用当前标签页登录，返回后会自动重连。',15000);
+        return;
+      }
+      if (response.status === 403) {
+        retryConnection('酒馆拒绝了当前访问（HTTP 403）。账号获得权限后会自动重连。',15000);
+        return;
+      }
+      if (response.status === 404) {
+        retryConnection('尚未连接舞台服务。自建酒馆可用卡内「下载服务扩展」或完整包安装，连接他人酒馆请联系服主。这里会继续重连。',5000);
+        return;
+      }
+      if (response.status === 503 && (await response.clone().json().catch(() => null))?.plugin === 'manosaba') {
+        retryConnection('已找到魔裁服务，资源尚未就绪。请服主在程序目录核对配套资源，安装后重启酒馆。',10000);
+        return;
+      }
+      if (!response.ok) throw new Error('HTTP '+response.status);
+      const service = await response.json().catch(() => null);
+      if (service?.version !== 1 || service.storage !== 'chat') {
+        retryConnection('酒馆返回了不兼容的舞台接口。请核对资源包版本，更新后会自动重连。',15000);
+        return;
+      }
+      if (scope !== window.getManosabaSession()) {
+        retryConnection('正在等待原聊天恢复…');
+        return;
+      }
+      const url = new URL('resource/stage/manosaba.html', base);
+      url.search = new URLSearchParams({ play: '1', mode: 'stage', embed: 'tavern', ...scope });
+      const restoreNode=new URLSearchParams(location.search).get('restoreNode');
+      if (/^(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.test(restoreNode || '')) url.searchParams.set('restoreNode',restoreNode);
+      stageOrigin = base.origin;
+      connected = true;
+      status.textContent = '服务器存档已连接，正在打开正篇舞台…';
+      stage.hidden = take.hidden = false;
+      const hostWait = window.parent.manosabaWait?.state?.();
+      if (hostWait && hostWait.phase && hostWait.phase !== 'idle') applyWaitState(hostWait);
+      else applyWaitState({ phase: 'loading', startedAt: Date.now() });
+      stage.src = url.href;
+    } catch (error) {
+      if (!suspended) retryConnection('暂时连不上酒馆舞台'+(/^HTTP \d{3}$/.test(error.message)?'（'+error.message+'）':'')+'，正在自动重连…');
+    } finally {
+      clearTimeout(timeout);
+      connection = null;
+    }
+  }
+
+  // The startup probe may see the first beat while a bookmark is still
+  // restoring. Refresh this one hint on a visible beat, preserving user-facing
+  // notices about drafts, connection failures and pending submissions.
+  let lastGuidance='';
+  function floorGuidance(context){
+    if(!retryDirector.hidden)return '本楼先按正文播放。补好表情后会从第一句重播。';
+    if(context.caseMode==='查证')return '读完现场剧情后，在地图选择查证地点。';
+    if(context.caseMode==='庭审')return '请按庭审提示选择下一步行动。';
+    if(context.caseMode==='日常' && context.caseDone?.includes('outcome'))return '已经散庭，可以打开手机查看接下来的安排。';
+    return '在酒馆输入你的回应，下一楼继续剧情。';
+  }
+  function refreshGuidance(fallback){
+    if(!fallback && (!lastGuidance || status.textContent!==lastGuidance))return;
+    let current;
+    try { current=stage.contentWindow?.getManosabaPublicContext?.(); }
+    catch { /* The stage may have just switched to a different chat. */ }
+    const context=current?.caseMode ? current : fallback;
+    if(!context)return;
+    lastGuidance=floorGuidance(context);
+    if(status.textContent!==lastGuidance)status.textContent=lastGuidance;
+  }
+
+  function takeContext(probe = false) {
+    if (pending) clearTimeout(pending.timer);
+    const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    const chat = probe ? null : window.getManosabaSession();
+    if (!probe && !chat) {
+      status.textContent = '请先在魔裁百破的聊天中打开舞台。';
+      pending = null;
+      return;
+    }
+    take.disabled = !probe;
+    pending = { requestId, chat, probe, timer: setTimeout(() => {
+      pending = null;
+      take.disabled = false;
+      retry.hidden = false;
+      if (probe) {
+        if (++unanswered >= 3 && stage.contentDocument?.readyState === 'complete' &&
+            !stage.contentDocument.body?.dataset.ready && !stage.contentWindow.getManosabaPublicContext) {
+          retryConnection('舞台脚本尚未启动，正在重新加载…',2000);
+          return;
+        }
+        status.textContent = '舞台仍在载入，正在重新确认…';
+        if (!suspended && !document.hidden) takeContext(true);
+        return;
+      }
+      if (waitState.phase === 'loading' || waitState.phase === 'settling') hideWait(false);
+      status.textContent = '舞台未响应，请确认酒馆的魔裁后端在线，再重新连接。';
+    }, 5500) };
+    stage.contentWindow.postMessage({ channel, type: 'get-context', requestId }, stageOrigin);
+  }
+
+  function draftFor(context) {
+    const string = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+    const scene = string(context.scene, 200);
+    const text = string(context.text, 4000);
+    const choices = Array.isArray(context.choices)
+      ? context.choices.slice(0, 20).map(item => string(item, 300)).filter(Boolean) : [];
+    if (!scene || !['playing', 'choice', 'interaction'].includes(context.phase) || (!text && !choices.length)) return '';
+    const line = string(context.lineId, 180);
+    const speaker = string(context.speaker, 140) || '旁白';
+    return [
+      '【魔裁百破 · 当前舞台】',
+      scene + (line ? ' · ' + line : ''),
+      text ? speaker + '：' + text : '',
+      choices.length ? '可见选项：' + choices.join(' ／ ') : '',
+    ].filter(Boolean).join('\n');
+  }
+
+  async function focusChat(box) {
+    if (closeHandheld) await closeHandheld();
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    if (closePopover) closePopover();
+    if (window.getManosabaSession() && box.isConnected &&
+      box.dispatchEvent(new window.parent.Event('manosaba:edit-draft',{cancelable:true}))) box.focus();
+  }
+  let sendingChoice;
+  async function submitChoice(data) {
+    const scope=window.getManosabaSession();
+    const source=stage.contentWindow;
+    if (!scope) return;
+    if (sendingChoice) {
+      if (sendingChoice.nodeId!==data.nodeId || sendingChoice.caseBeat!==data.caseBeat) {
+        source.postMessage({channel,type:'ai-submit-result',nodeId:data.nodeId,caseBeat:data.caseBeat,
+          ok:false,error:'正在完成上一轮，请稍后重试。'},stageOrigin);
+      }
+      return;
+    }
+    sendingChoice=data;
+    let result;
+    try {
+      result=await window.parent.manosabaChoice?.submit(scope,data);
+    } catch {
+      result={ok:false,error:'未能提交行动，请稍后重试。'};
+    } finally {
+      sendingChoice=undefined;
+    }
+    if (scope!==window.getManosabaSession() || source!==stage.contentWindow) return;
+    if (!result) result={ok:false,error:'请先更新酒馆的魔裁百破扩展。'};
+    if (!result.ok) status.textContent=result.error;
+    source.postMessage({channel,type:'ai-submit-result',nodeId:data.nodeId,caseBeat:data.caseBeat,
+      ok:result.ok,error:result.error,retryable:result.retryable},stageOrigin);
+  }
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (event.origin !== stageOrigin || event.source !== stage.contentWindow || data?.channel !== channel) return;
+    if (data.type==='case-visible') {
+      const {api,scope}=floorAPI();
+      api?.scheduleScene?.(scope);
+      refreshDirector();
+      refreshGuidance();
+      return;
+    }
+    if (data.type === 'startup-unavailable' && connected && window.getManosabaSession() &&
+        !stage.contentDocument?.body?.dataset.ready) {
+      const auth = [401,403].includes(data.status);
+      retryConnection(auth ? '酒馆要求重新登录。登录后会自动读取原聊天。' : '舞台首次读取资源或存档时连接中断，正在自动重试…',auth?15000:1000);
+      return;
+    }
+    if (data.type === 'ready' && connected && (!pending || pending.probe)) {
+      refreshDirector();
+      if(ledger.open && reel?.failed){reel=undefined;floorNotice.textContent='';refreshHistory();}
+      takeContext(true);
+      return;
+    }
+    if (data.type === 'ai-choice' && data.submit===true) {
+      void submitChoice(data);
+      return;
+    }
+    if (data.type === 'ai-choice' && window.getManosabaSession() && typeof data.text==='string') {
+      const box=window.parent.document.querySelector('#send_textarea');
+      if (!box || box.readOnly || box.disabled) {
+        status.textContent='聊天输入框暂不可用，请稍后再试。';
+        return;
+      }
+      const text=data.text.trim().slice(0,1000);
+      if (!text) return;
+      // Keep a single action per draft. Only replace complete map actions,
+      // keeping the user's own narration, blank lines and ordinary choices.
+      const activity=/^【导演指令：(?:放风\/[A-Za-z.]+\/\d+\/[^ \r\n]+|探索\/Adv1[2-5]\/2\/(?:清晨|午后)|查证\/Act0[12]_Chapter0[1-6]\/[A-Za-z]+) [^】\r\n]+】$/u;
+      const lines=box.value.split('\n');
+      let next=box.value;
+      if (data.activity===true && activity.test(text)) {
+        const kept=lines.filter(line=>!activity.test(line));
+        next=kept.length && kept.join('\n') ? [...kept,text].join('\n') : text;
+      } else if (!lines.includes(text)) next+=(next?'\n':'')+text;
+      if (next!==box.value) {
+        box.value=next;
+        box.dispatchEvent(new window.parent.Event('input',{bubbles:true}));
+      }
+      void focusChat(box);
+      status.textContent='选项已带入草稿，可以修改后发送。';
+      return;
+    }
+    if (!pending || data.type !== 'context' || data.requestId !== pending.requestId ||
+      !data.context || typeof data.context !== 'object') return;
+    const { chat, probe, timer } = pending;
+    unanswered = 0;
+    clearTimeout(timer);
+    pending = null;
+    take.disabled = false;
+    retry.hidden = data.context.phase !== 'error';
+    if (probe) {
+      if (waitState.phase==='settling' && waitState.nodeId && data.context.nodeId!==waitState.nodeId &&
+          data.context.phase!=='loading' && data.context.phase!=='error')return;
+      if (data.context.phase === 'loading') {
+        status.textContent = '正在读取舞台…';
+        pending = {probe:true,timer:setTimeout(() => takeContext(true),350)};
+        return;
+      }
+      if (data.context.phase !== 'error') retryDelay = 800;
+      if (waitState.phase === 'settling' || waitState.phase === 'loading') hideWait(true);
+      if(data.context.phase==='error')status.textContent='舞台加载失败，可点「重新连接」重试。';
+      else if(data.context.phase==='title')status.textContent='选「新游戏」登记主角，或从「读取存档」继续当前聊天。';
+      else refreshGuidance(data.context);
+      return;
+    }
+    if (chat !== window.getManosabaSession()) {
+      status.textContent = '聊天已切换，请在当前聊天重新取景。';
+      return;
+    }
+    const draft = draftFor(data.context);
+    if (!draft) {
+      status.textContent = data.context.phase === 'error' ? '舞台出错，请查看画面提示。' : '请在对白或选项出现后再带入草稿。';
+      return;
+    }
+    const box = window.parent.document.querySelector('#send_textarea');
+    if (!box || box.disabled || box.readOnly) {
+      status.textContent = '聊天输入框暂不可用，请稍后再试。';
+      return;
+    }
+    if (!box.value.includes(draft)) {
+      box.value += (box.value ? '\n\n' : '') + draft;
+      box.dispatchEvent(new window.parent.Event('input', { bubbles: true }));
+    }
+    void focusChat(box);
+    status.textContent = '当前舞台已在草稿中，可以补充问题再发送。';
+  });
+
+  function markExpanded(on) {
+    shell.classList.toggle('ma-expanded', on);
+    expand.setAttribute('aria-pressed', String(on));
+    expand.textContent = on ? '退出全屏' : '全屏游玩';
+  }
+  async function enterHandheld(frame) {
+    // Keep the entire card document (including its modal dialogs and keyboard)
+    // in a landscape iframe. A fullscreen element itself cannot be CSS-rotated.
+    const host = frame.ownerDocument;
+    const container = frame.parentElement;
+    const orientation = host.defaultView.screen.orientation;
+    const style = host.createElement('style');
+    style.textContent = `
+      iframe[data-ma-full-frame] {
+        display:block!important;position:fixed!important;inset:0 auto auto 0!important;
+        box-sizing:border-box!important;margin:0!important;padding:0!important;border:0!important;
+        min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+        width:100vw!important;height:100vh!important;height:100dvh!important;
+        transform:none!important;background:#141217;z-index:2147483647!important;
+      }
+      :fullscreen:has(> iframe[data-ma-full-frame]) > :not(iframe[data-ma-full-frame]) {display:none!important}
+      [data-ma-full-ancestor] {
+        position:static!important;transform:none!important;filter:none!important;perspective:none!important;
+        contain:none!important;will-change:auto!important;overflow:visible!important;
+      }
+      [data-ma-full-ancestor] > :not([data-ma-full-ancestor],[data-ma-full-frame]) {visibility:hidden!important}
+      @media (orientation:portrait) {
+        iframe[data-ma-full-frame] {
+          left:100vw!important;width:100vh!important;width:100dvh!important;height:100vw!important;
+          transform-origin:0 0!important;transform:rotate(90deg)!important;
+        }
+      }`;
+    const events = new AbortController();
+    let native = false, popup = false, lockRequested = false;
+    const ancestors = [];
+    const previousPopover = frame.getAttribute('popover');
+    function unlock() {
+      try { orientation.unlock(); } catch { /* Orientation may already be released when a frame is removed. */ }
+    }
+    function restore() {
+      if (events.signal.aborted) return;
+      events.abort();
+      if (lockRequested) unlock();
+      if (popup) {
+        if (frame.hidePopover && frame.matches(':popover-open')) frame.hidePopover();
+        if (previousPopover === null) frame.removeAttribute('popover');
+        else frame.setAttribute('popover',previousPopover);
+      }
+      for (const node of ancestors) node.removeAttribute('data-ma-full-ancestor');
+      frame.removeAttribute('data-ma-full-frame');
+      style.remove();
+      closeHandheld = null;
+      markExpanded(false);
+    }
+    closeHandheld = async (detaching = false) => {
+      try {
+        const exit = host.fullscreenElement === container && host.exitFullscreen();
+        if (detaching) restore();
+        await exit;
+      } finally { restore(); }
+    };
+    host.head.append(style);
+    try {
+      if (container.requestFullscreen) {
+        await container.requestFullscreen({navigationUI:'hide'});
+        native = host.fullscreenElement === container;
+      }
+    } catch { /* Continue in the host's top layer if native fullscreen was declined. */ }
+    if (events.signal.aborted) {
+      if (native) await host.exitFullscreen();
+      return;
+    }
+    frame.setAttribute('data-ma-full-frame','');
+    if (native) {
+      host.addEventListener('fullscreenchange',() => {
+        if (host.fullscreenElement !== container) restore();
+      },{signal:events.signal});
+      // A locked portrait phone or a browser without this API uses the CSS
+      // geometry above. Never wait for a rotation before displaying the game.
+      if (orientation?.lock) {
+        lockRequested = true;
+        orientation.lock('landscape').then(() => {
+          // Exiting while a handset is turning can settle this promise late.
+          // A later fullscreen session owns any subsequent orientation lock.
+          if (events.signal.aborted && !host.fullscreenElement) unlock();
+        },() => { lockRequested = false; });
+      }
+    } else {
+      if (frame.showPopover) {
+        try {
+          frame.setAttribute('popover','manual');
+          frame.showPopover();
+          popup = true;
+        } catch {
+          if (previousPopover === null) frame.removeAttribute('popover');
+          else frame.setAttribute('popover',previousPopover);
+        }
+      }
+      if (!popup) {
+        // Older mobile browsers can still fill the tab. Remove fixed-position
+        // containing blocks in the host without moving or reloading this iframe.
+        for (let node = container; node; node = node.parentElement) {
+          node.setAttribute('data-ma-full-ancestor','');
+          ancestors.push(node);
+        }
+      }
+    }
+    markExpanded(true);
+  }
+  expand.addEventListener('click', async () => {
+    if (closeHandheld) return closeHandheld();
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (closePopover) return closePopover();
+    if (window.frameElement && (window.frameElement.hasAttribute('data-manosaba-phone') || phoneStage))
+      return enterHandheld(window.frameElement);
+    try {
+      if (shell.requestFullscreen) {
+        await shell.requestFullscreen();
+        return;
+      }
+    } catch { /* The host may disallow native fullscreen for message frames. */ }
+    const frame = window.frameElement;
+    if (typeof frame?.showPopover !== 'function') {
+      status.textContent = '此浏览器未提供全屏模式。横屏可放大对白和选项。';
+      return;
+    }
+    const style = frame.getAttribute('style');
+    frame.setAttribute('popover', 'manual');
+    frame.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100vw;height:100dvh;background:#141217;';
+    closePopover = () => {
+      frame.hidePopover();
+      frame.removeAttribute('popover');
+      if (style === null) frame.removeAttribute('style'); else frame.setAttribute('style', style);
+      closePopover = null;
+      markExpanded(false);
+    };
+    frame.showPopover();
+    markExpanded(true);
+  });
+  document.addEventListener('fullscreenchange', () => markExpanded(Boolean(document.fullscreenElement)));
+  stage.addEventListener('load', () => {
+    if (!stageOrigin || !connected) return;
+    let gallery;
+    try {
+      const path = stage.contentWindow.location.pathname;
+      if (stage.contentWindow.location.href === 'about:blank') return;
+      gallery = path.endsWith('/gallery.html');
+      if (!gallery && !stage.contentDocument?.getElementById('stage')) throw new Error();
+    } catch {
+      retryConnection('舞台页面暂时没有加载，正在自动重连…',2000);
+      return;
+    }
+    if (!gallery) phoneStage = stage.contentDocument.documentElement.hasAttribute('data-manosaba-phone');
+    expand.hidden = false;
+    shell.toggleAttribute('data-gallery',gallery);
+    unanswered = 0;
+    if (pending) clearTimeout(pending.timer);
+    pending = null;
+    take.hidden = gallery;
+    if (gallery) {
+      retry.hidden = true;
+      status.textContent = '';
+      if (waitState.phase === 'loading' || waitState.phase === 'settling') hideWait(false);
+    } else takeContext(true);
+  });
+  take.addEventListener('click', () => takeContext());
+  retry.addEventListener('click', connect);
+  function resume() {
+    if (suspended || document.hidden || !navigator.onLine) return;
+    if (!connected) void connect();
+    else if (!pending && !shell.hasAttribute('data-gallery')) takeContext(true);
+  }
+  window.addEventListener('online',resume);
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('pageshow',event => { if (event.persisted) { suspended=false; resume(); } });
+  window.addEventListener('pagehide', () => {
+    if (closeHandheld) void closeHandheld(true).catch(() => {});
+    suspended = true;
+    clearTimeout(retryTimer);
+    connection?.abort();
+    if (pending) clearTimeout(pending.timer);
+    pending = null;
+    stopWaitTimers();
+  });
+  void connect();
+})();
+</script>
+</body>

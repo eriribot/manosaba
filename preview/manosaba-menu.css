@@ -1,0 +1,278 @@
+@import url('manosaba-ritual.css');
+@import url('manosaba-activity-map.css');
+/* Coordinates are proportions of the original 2560 × 1440 RectTransform wrapper. */
+#stage #tools {
+  inset: 0; width: 100%; height: 100%; display: block;
+  pointer-events: none; z-index: 20;
+}
+#tools #menu, #tools .ma-auto, .ma-menu-screen button {
+  appearance: none; padding: 0; margin: 0; border: 0; color: inherit;
+  background-color: transparent; background-repeat: no-repeat;
+  background-position: center; background-size: 100% 100%; cursor: pointer;
+}
+#tools #menu, #tools .ma-auto {pointer-events: auto; position: absolute}
+#tools #menu {right: 0; top: 0; width: 10.78125%; height: 16.52778%; background: none; touch-action:manipulation}
+#tools #menu::before {
+  content: ''; position: absolute; width: 85.14493%; height: 99.57983%; left: 6.7029%; top: 1.05042%;
+  background: url('/resource/RepoPublic/UI_Common/MenuButton.png') center/100% 100% no-repeat;
+}
+#tools .ma-auto {
+  left: .13672%; top: 88.40278%; width: 9.88281%; height: 11.73611%;
+  background-image: url('/resource/RepoPublic/UI_Adv/AutoToggle_Off.png');
+}
+#tools .ma-auto[aria-pressed=true] {background-image: url('/resource/RepoPublic/UI_Adv/AutoToggle_On.png')}
+#tools .ma-speed {
+  position:absolute;pointer-events:auto;left:10.4%;top:min(94.05%,calc(100% - 12px));transform:translateY(-50%);
+  min-width:max(26px,3.9cqw);min-height:max(24px,2.5cqw);padding:.05cqw .7cqw;
+  border:1px solid #b7aba3;border-radius:2cqw;color:#f9ece4;background:#261e22e6;
+  font-size:clamp(11px,1.35cqw,28px);line-height:1.2;font-variant-numeric:tabular-nums;
+}
+#tools .ma-speed:is(:hover,:focus-visible),#tools .ma-speed:not([data-rate="1"]) {background:#663744;border-color:#e8b0b5}
+#stage[data-control-panel=off][data-auto-toggle=off] .ma-speed {display:none}
+#tools .ma-line-arrow {
+  position:absolute;bottom:1.1%;width:clamp(36px,4.5cqw,68px);height:clamp(34px,4cqw,60px);
+  padding:0;border:0;background:transparent;pointer-events:auto;touch-action:manipulation;
+}
+#tools .ma-previous-line {right:calc(2% + clamp(36px,4.5cqw,68px))}
+#tools .ma-next-line {right:2%}
+#tools .ma-line-arrow::before {content:"";display:block;width:clamp(22px,2.7cqw,40px);height:100%;margin:auto;
+  background:url('/resource/UI/Sprites/Arrow_Left.png') center/contain no-repeat}
+#tools .ma-next-line::before {transform:scaleX(-1)}
+#tools .ma-line-arrow:disabled {opacity:.3;cursor:default}
+#stage:has(#dialogue[hidden],.mt-modal:not([hidden]),dialog[open]) .ma-line-arrow {display:none}
+@container (max-width:600px) {
+  #tools .ma-line-arrow {top:65%;bottom:auto;width:44px;height:44px}
+  #tools .ma-previous-line {left:0;right:auto}
+  #tools .ma-next-line {right:0}
+}
+.ma-auto span {
+  position: absolute; left: 49.8%; top: 46%; transform: translateY(-50%);
+  color: #fff; font-size: 1.44531cqw; line-height: 1; text-shadow: 0 .05em .12em #211820;
+}
+.ma-auto[aria-pressed=true] span {left: 32.41%; color: #f9dae0}
+#tools button:focus-visible, .ma-menu-screen button:focus-visible, .ma-menu-screen input:focus-visible {
+  outline: max(1px,.09cqw) solid #efd9c5; outline-offset: 0;
+}
+#tools #menu:hover::before, #tools .ma-auto:hover {scale: 1.04}
+.ma-menu-screen {position: absolute; inset: 0; z-index: 35; isolation: isolate; overflow: hidden}
+.ma-menu-screen button:disabled {opacity: .43; cursor: default; filter: grayscale(.6)}
+.ma-handset {
+  touch-action:pan-y; user-select:none;
+  position: absolute; left: 81.484375%; top: 51.041667%; width: 34.453125%; height: 97.083333%;
+  transform: translate(-50%,-50%) rotate(-6deg);
+  background: url('/resource/RepoPublic/UI_Menu/MenuFrame.png') center/100% 100% no-repeat;
+}
+.ma-wifi, .ma-pager, .ma-phone-action, .ma-phone-close {position: absolute}
+.ma-wifi {
+  left: 17.517%; top: 11.6595%; width: 5.102%; height: 2.432%;
+  background: url('/resource/RepoPublic/UI_Menu/WiFi_Notice.png') center/contain no-repeat;
+}
+.ma-pager {
+  left:51%;top:68.8%;transform:translate(-50%,-50%);display:flex;
+}
+.ma-pager .ma-page-dot {width:clamp(24px,1.9cqw,44px);height:clamp(24px,2.3cqw,44px);display:grid;place-items:center}
+.ma-page-dot::before {content:'';width:clamp(4px,.5cqw,10px);aspect-ratio:1;box-sizing:border-box;border:1px solid #513537;border-radius:50%}
+.ma-page-dot[aria-pressed=true]::before {background:#6d303d}
+.ma-app-page {position:absolute;inset:0;pointer-events:none}
+.ma-app-page button {pointer-events:auto}
+.ma-menu-screen .ma-phone-action {
+  width: 25.39683%; height: 16.02289%; transform: translate(-50%,-50%); background: none;
+}
+.ma-phone-action::before {
+  content: ''; position: absolute; left: -11.83036%; top: -8.03571%;
+  width: 130.80357%; height: 123.21429%; pointer-events: none;
+  background: var(--normal) center/100% 100% no-repeat;
+}
+.ma-phone-action:is(:hover,:focus-visible):enabled::before {background-image: var(--hover)}
+.ma-phone-action[data-action=overview] {--normal: url('assets/overview.png'); --hover: var(--normal)}
+.ma-phone-action[data-action=overview]:is(:hover,:focus-visible):enabled::before {filter: drop-shadow(0 0 .12cqw #aa686f)}
+.ma-ritual-app {--hover:url('assets/ritual-candle.webp')}
+.ma-phone-action.ma-ritual-app::before {inset:-27% -4% auto;width:108%;height:109%;background:var(--hover) center/contain no-repeat}
+.ma-ritual-app:is(:hover,:focus-visible):enabled::before {filter:drop-shadow(0 0 .14cqw #8b485b)}
+.ma-ritual-app .ma-app-label {
+  position:absolute;top:65%;left:-8%;width:116%;white-space:pre;text-align:center;
+  color:#231b1c;font:700 clamp(8px,1.65cqw,40px)/.99 WitchMincho,serif;
+  -webkit-text-stroke:.11em #d4c4b8;paint-order:stroke fill;
+}
+.ma-menu-screen .ma-phone-close {
+  top: 8.3691%; right: 14.51247%; width: 7.59637%; height: 4.6495%;
+  background-image: url('/resource/RepoPublic/UI_Menu/MenuCloseIcon.png');
+}
+.ma-options {background: url('/resource/RepoPublic/UI_Options/OptionsUnderlay.png') center/100% 100% no-repeat}
+.ma-log {background: url('/resource/RepoPublic/UI_Log/LogBase.png') center/100% 100% no-repeat}
+.ma-menu-screen .ma-log-speak{position:absolute;right:5%;bottom:3.3%;min-width:8%;padding:.35em 1.3em;
+  color:#f9ece6;background:#532e39;border:1px solid #b59d99;font:inherit;font-size:clamp(12px,1.6cqw,28px)}
+.ma-options::before, .ma-log::before {
+  content: ''; position: absolute; left: 0; top: 0; width: 16.640625%; height: 17.63889%;
+  background: url('/resource/RepoPublic/UI_Options/OptionsTitle@ZhHans.png') center/contain no-repeat;
+}
+.ma-log::before {background-image: url('/resource/RepoPublic/UI_Log/TitleBase@ZhHans.png')}
+.ma-menu-screen .ma-screen-close {
+  position: absolute; right: 0; top: 0; width: 11.71875%; height: 16.52778%;
+  background-image: url('/resource/RepoPublic/UI_Common/CloseButton_Default.png');
+}
+.ma-menu-screen .ma-screen-close:is(:hover,:focus-visible) {
+  background-image: url('/resource/RepoPublic/UI_Common/CloseButton_Highlighted.png');
+}
+.ma-menu-screen .ma-screen-close:active {background-image:url('/resource/RepoPublic/UI_Common/CloseButton_Pressed.png')}
+.ma-menu-screen .ma-options-tab {
+  position:absolute;right:-4.8%;width:13.94531%;height:10%;
+  background-image:url('/resource/RepoPublic/UI_Options/TabBase_Default.png');
+}
+.ma-options-tab[data-group=Audio] {top:37.77778%}
+.ma-options-tab[data-group=Message] {top:28%}
+.ma-menu-screen .ma-options-tab[aria-pressed=true] {
+  right:-3.28125%;background-image:url('/resource/RepoPublic/UI_Options/TabBase_Highlighted.png');
+}
+.ma-options-tab::before {
+  content: ''; position: absolute; top: 26.04%; left: 20.45%; width: 27.73%; height: 42.36%;
+  background:var(--inactive-label) left center/contain no-repeat;
+}
+.ma-options-tab[aria-pressed=true]::before {background-image:var(--active-label)}
+.ma-audio-rows {
+  position: absolute; left: 13.32031%; top: 16.041667%; width: 69.0625%; height: 67.91667%;
+  font-size: 1.64cqw; color: #eee9e9; line-height: 1.3;
+}
+.ma-audio-row {position: absolute; left: 0; width: 100%; height: 8%; display:flex; align-items:center}
+.ma-audio-row::before {
+  content: ''; position: absolute; z-index: -1; top: 50%; left:-6.77%; width:113.46%; height:148.26%;
+  transform:translateY(-50%); background:url('/resource/RepoPublic/UI_Options/Item_Highlighted.png') center/100% 100% no-repeat;
+  opacity:0;
+}
+.ma-audio-row:is(:focus-within,:hover)::before {opacity:.85}
+.ma-mute-row {top:-1.96%}
+.ma-music-row {top:11.23%}
+.ma-sfx-row {top:24.42%}
+.ma-voice-row {top:37.62%}
+.ma-voice-source-note {position:absolute;top:100%;left:0;right:0;margin:.4em 0;font-size:max(12px,1.35cqw);line-height:1.45;overflow-wrap:anywhere}
+.ma-speed-row {top:-1.96%;min-height:24px;font-size:max(11px,1.64cqw)}
+.ma-speed-select {
+  margin-left:auto;min-width:22.6%;min-height:24px;height:100%;padding:0 .8cqw;
+  border:1px solid #af9093;color:#f9ebe5;background:#30232b;font:inherit;cursor:pointer;
+}
+.ma-row-title {letter-spacing:.07em; text-shadow:0 1px 1px #171017}
+.ma-value {position:absolute; right:47.2%; width:8%; text-align:right; font-variant-numeric:tabular-nums}
+.ma-meter {
+  position:absolute; right:0; width:45.34%; height:100%; display:flex; align-items:center;
+  background:url('/resource/RepoPublic/UI_Options/SliderFrame.png') center/100% 42.2% no-repeat,
+    url('/resource/RepoPublic/UI_Options/SliderBase.png') center/99% 33.2% no-repeat;
+}
+.ma-meter::before {
+  content:''; pointer-events:none; position:absolute; inset:0 1.8%;
+  background:url('/resource/RepoPublic/UI_Options/SliderFiller_Default.png') left center/100% 17.9% no-repeat;
+  clip-path: inset(0 calc(100% - var(--fill)) 0 0);
+}
+.ma-volume {
+  -webkit-appearance:none; appearance:none; position:relative; width:100%; height:max(100%,24px);
+  padding:0; margin:0; background:transparent; cursor:pointer;
+}
+.ma-volume::-webkit-slider-runnable-track {height:1.796875cqw; background:transparent}
+.ma-volume::-webkit-slider-thumb {
+  appearance:none; width:1.796875cqw; height:1.796875cqw; border:0;
+  background:url('/resource/RepoPublic/UI_Options/Handle_Default.png') center/contain no-repeat;
+}
+.ma-volume::-moz-range-track {background:transparent}
+.ma-volume::-moz-range-thumb {
+  width:1.796875cqw; height:1.796875cqw; border:0;
+  background:url('/resource/RepoPublic/UI_Options/Handle_Default.png') center/contain no-repeat;
+}
+.ma-menu-screen .ma-toggle {
+  position:absolute; right:0; width:22.62%; height:86.9%; color:#eee9e9; font:inherit;
+  background-image:url('/resource/RepoPublic/UI_Options/ToggleBody_Disabled.png');
+}
+.ma-menu-screen .ma-toggle[aria-pressed=true] {background-image:url('/resource/RepoPublic/UI_Options/ToggleBody_Enabled.png')}
+.ma-menu-screen .ma-directory-button, #library.ma-library .actions button {
+  background: url('/resource/RepoPublic/UI_Common/ButtonBase_Default.png') center/100% 100% no-repeat;
+  font-size: 1.65cqw; color:#f8f2ed; letter-spacing:.12em;
+}
+.ma-menu-screen .ma-directory-button {position:absolute; left:.5664%; bottom:3.889%; width:19.72656%; height:8.33333%}
+.ma-menu-screen .ma-directory-button:is(:hover,:focus-visible), #library.ma-library .actions button:is(:hover,:focus-visible) {
+  background-image:url('/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png');
+}
+.ma-log-entries {
+  position:absolute; left:17.96875%; top:8%; width:64.0625%; height:79%;
+  padding:2% 2.5%; overflow:auto; scrollbar-color:#aa8e91 #241b20;
+}
+.ma-log-entry {margin:0 0 2.1cqw}
+.ma-log-entry h2 {
+  margin:0 0 .4cqw; padding-bottom:.25cqw; font-size:1.6cqw; color:#ebd9d8;
+  background:url('/resource/RepoPublic/UI_Log/NameUnderline.png') left bottom/12.2cqw auto no-repeat;
+}
+.ma-log-entry p,.ma-log-empty {margin:0;color:#f5eee9;white-space:pre-line;font-size:1.65cqw;line-height:1.55}
+/* SaveLoadUI is authored on a 2560 x 1440 canvas. The dialog follows the letterboxed stage. */
+.ma-save-menu {
+  position:fixed;inset:0;margin:auto;padding:0;width:min(100vw,177.77778dvh);height:min(56.25vw,100dvh);
+  max-width:none;max-height:none;border:0;overflow:hidden;container-type:inline-size;
+  background:#1b1719 url('/resource/RepoPublic/UI_SaveLoad/SaveLoadBase.png') center/100% 100% no-repeat;
+  color:#fff;font:inherit;
+}
+.ma-save-menu::backdrop {background:#09090c}
+.ma-save-menu button {padding:0;border:0;background:transparent;color:inherit;line-height:1}
+.ma-save-menu button:disabled {opacity:1;cursor:default}
+.ma-save-menu button:focus-visible {outline:2px solid #f1c6cd;outline-offset:-2px}
+.ma-save-title,.ma-save-close {position:absolute;top:0;margin:0;background:transparent center/100% 100% no-repeat}
+.ma-save-title {left:0;width:16.640625%;height:17.638889%;font-size:0;pointer-events:none;
+  background-image:url('/resource/RepoPublic/UI_SaveLoad/SaveTitle@ZhHans.png')}
+.ma-save-menu[data-mode=load] .ma-save-title {background-image:url('/resource/RepoPublic/UI_SaveLoad/LoadTitle@ZhHans.png')}
+.ma-save-route {position:absolute;left:21%;top:4%;max-width:54%;padding:.15em .5em;
+  border:1px solid #a98879;border-radius:2px;background:#30252b;color:#f7e8dc;font:inherit;font-size:clamp(11px,1.5cqw,24px)}
+.ma-save-route:disabled {opacity:1}
+.ma-save-menu .ma-save-close {right:0;width:11.71875%;height:16.52778%;
+  background:url('/resource/RepoPublic/UI_Common/CloseButton_Default.png') center/100% 100% no-repeat}
+.ma-save-close:is(:hover,:focus-visible):enabled {background-image:url('/resource/RepoPublic/UI_Common/CloseButton_Highlighted.png')}
+.ma-save-close:active:enabled {background-image:url('/resource/RepoPublic/UI_Common/CloseButton_Pressed.png')}
+/* Four 562-wide cells on a 552-unit pitch, three rows on a 384-unit pitch. */
+.ma-save-grid {position:absolute;left:6.6796875%;top:10.138889%;width:86.25%;height:79.305556%;display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));row-gap:.390625cqw}
+.ma-save-cell {position:relative;width:101.811594%;min-width:0;min-height:0}
+.ma-save-menu .ma-save-slot {position:relative;display:block;width:100%;height:100%;text-align:center;color:#fff;
+  background:url('/resource/RepoPublic/UI_SaveLoad/EmptySlot.png') center 37.5% / 85.409253% 72.192513% no-repeat}
+.ma-save-slot::after {content:'';position:absolute;pointer-events:none;inset:0 auto auto 50%;transform:translateX(-50%);
+  width:99.644128%;height:93.048128%;background:url('/resource/RepoPublic/UI_SaveLoad/SaveLoadSlotFrame.png') center/100% 100% no-repeat}
+.ma-save-slot:is(:hover,:focus-visible):enabled,.ma-save-delete:is(:hover,:focus-visible):enabled {filter:brightness(1.23)}
+.ma-save-thumbnail {position:absolute;left:7.295374%;top:10.427808%;width:85.409253%;height:72.192513%;object-fit:cover}
+.ma-save-meta,.ma-save-location,.ma-save-empty {position:absolute;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ma-save-meta {left:0;right:0;bottom:0;font-size:1.25cqw;line-height:1.1;font-variant-numeric:tabular-nums;text-shadow:0 .08em .18em #000}
+.ma-save-location {z-index:1;left:9%;right:10%;top:12.57%;font-size:1.25cqw;color:white;text-shadow:0 0 .12em black,0 .06em .25em black}
+.ma-save-empty {top:46.52%;left:5%;right:5%;transform:translateY(-50%);font-size:1.71875cqw;letter-spacing:.12em;color:#ab9e9a}
+.ma-save-menu .ma-save-delete {position:absolute;z-index:1;top:2.139%;right:-1.068%;width:22.598%;height:31.016%;
+  background:url('/resource/RepoPublic/UI_SaveLoad/DeleteButton_Default.png') center/100% 100% no-repeat}
+.ma-save-pages {position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:center;height:11.111111%}
+.ma-save-pages button {min-width:2.5cqw;height:3.125cqw;padding:0 .39cqw;font-size:1.875cqw;font-variant-numeric:tabular-nums}
+.ma-save-pages button[aria-current=page] {background:#d0c1be;color:#251a1e}
+.ma-save-pages button:is(:hover,:focus-visible):enabled {color:#ffccd3;background-color:#59414d}
+.ma-save-pages .ma-save-arrow {width:6.25cqw;height:6.25cqw;background:transparent center/68.75% 88.75% no-repeat}
+.ma-save-pages .ma-save-prev {background-image:url('/resource/RepoPublic/UI_Common/Arrow_Left.png')}
+.ma-save-pages .ma-save-next {background-image:url('/resource/RepoPublic/UI_Common/Arrow_Right.png')}
+.ma-save-footer {position:absolute;inset:0;pointer-events:none;display:flex;justify-content:center;align-items:flex-start}
+.ma-save-status {margin:1.4% 0 0;padding:.22em .9em;border-radius:.15em;background:#1f191bed;color:#f4e8e4;
+  font-size:1.38cqw;text-align:center}
+.ma-save-footer.ma-save-confirm {pointer-events:auto;z-index:2;align-content:center;align-items:center;flex-wrap:wrap;
+  gap:1cqw;background:#110c10c9}
+.ma-save-confirm .ma-save-status {width:100%;margin:0 0 .5em;background:transparent;font-size:2.1cqw}
+.ma-save-confirm button {min-width:13.5cqw;height:4.7cqw;padding:0 1.4em;
+  font-size:1.6cqw;background:url('/resource/RepoPublic/UI_Common/ButtonBase_Default.png') center/100% 100% no-repeat}
+.ma-save-confirm button:is(:hover,:focus-visible) {background-image:url('/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png')}
+#library.ma-library {
+  inset:0; width:100%; height:100%; max-height:none; padding:5.3% 20% 3%; border:0; box-shadow:none;
+  z-index:35; background:url('/resource/RepoPublic/UI_Options/OptionsUnderlay.png') center/100% 100% no-repeat;
+}
+#library.ma-library h1 {font-size:2.6cqw;margin:0 0 1.3cqw;letter-spacing:.12em}
+#library.ma-library label {font-size:1.32cqw;margin:.8cqw 0}
+#library.ma-library select {font-size:1.34cqw; padding:.3em .5em}
+#library.ma-library .actions button {width:15.8cqw;height:3.75cqw;padding:0;border:0}
+#library.ma-library a {font-size:1.2cqw}
+.ma-menu-screen .ma-routes-button {left:20.5%}
+.ma-routes {background:url('/resource/RepoPublic/UI_Log/LogBase.png') center/100% 100% no-repeat;
+  color:#f5eee9;padding:4% 17% 3%;display:flex;flex-direction:column;gap:1.1cqw}
+.ma-routes h1 {margin:0;font-size:2.6cqw;letter-spacing:.12em}
+.ma-routes p,.ma-routes label {margin:0;font-size:1.4cqw;line-height:1.5}
+.ma-routes select {margin-left:.5em;font:inherit;color:inherit;background:#30232d;border:1px solid #8e7e80}
+#route-list {overflow:auto;min-height:0;scrollbar-color:#aa8e91 #241b20}
+#route-list h2 {margin:.8em 0 .4em;font-size:1.65cqw;color:#eed5ca}
+#route-list details {margin:.6em 0 1em;font-size:1.4cqw}
+#route-list summary {cursor:pointer;color:#eed5ca}
+#route-list details p {padding:.35em 0}
+#route-list button {display:block;width:100%;text-align:left;font:inherit;font-size:1.4cqw;line-height:1.45;
+  border-bottom:1px solid #766264;padding:.5em .25em}
+#route-list button:hover,#route-list button:focus-visible {background-color:#553f4a}

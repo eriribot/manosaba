@@ -20,7 +20,16 @@
 !/.gitattributes
 !/.gitignore
 !/README.rst
+!/INSTALL.md
 !/index.mjs
+!/service-assets.json
+!/service-media.mjs
+!/tools/build_compact_mobile.py
+!/tools/build_mobile_720.py
+!/tools/build_mobile_player.py
+!/tools/build_mobile_webp.py
+!/tools/mobile_webp_overlay.py
+!/tools/compact-portrait.html
 !/install.mjs
 !/preview/js/assets.js
 !/preview/js/blend.js

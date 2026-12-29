@@ -1,0 +1,24 @@
+.ma-visit {
+  box-sizing:border-box;
+  width:min(35rem,92vw);
+  max-height:88dvh;
+  overflow-y:auto;
+  padding:clamp(18px,3vw,38px);
+  color:#2e2123;
+  background:#c1b1a7 url('/resource/RepoPublic/UI_WitchBook_1/Background_1.png') 82% 38% / 310% auto;
+  border:1px solid #49383b;
+  outline:3px double #71615e;
+  box-shadow:0 12px 48px #090609ae;
+  font-family:inherit;
+}
+.ma-visit::backdrop {background:#120e15b5}
+.ma-visit h2 {margin:0 0 1rem;font-size:clamp(19px,2vw,27px);font-weight:600}
+.ma-visit p {margin:0 0 1.3rem;padding-top:.7rem;border-top:1px solid #6357536e;line-height:1.7}
+.ma-visit div {display:grid;gap:.4rem}
+.ma-visit button {
+  font:inherit;text-align:left;line-height:1.4;
+  padding:.53rem .8rem;color:#392a29;
+  background:#e5d7c57d;border:1px solid #62524d7d;cursor:pointer;
+}
+.ma-visit button:is(:hover,:focus-visible) {color:#641c32;border-color:#6e3143;background:#f0e2cfa3}
+.ma-visit button.ma-visit-back {display:block;margin:.95rem 0 0 auto;font-size:.92em;background:transparent}

@@ -1,0 +1,703 @@
+/* ===== Persona 5 Royal x Manosaba Gothic Five-Stat Star & Kinetic Upgrade FX ===== */
+.ma-affection-notes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+#stage[data-menu]:not([data-menu=""]) > .ma-affection-notes { visibility: hidden; }
+.ma-visit > .ma-affection-notes, .rm-sheet > .ma-affection-notes { height: auto; }
+
+.msf-star-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--star-aspect, 706 / 573);
+  user-select: none;
+}
+.msf-star-art,
+.msf-star-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.msf-star-art {
+  object-fit: contain;
+  filter: drop-shadow(0 5px 10px rgba(24, 11, 16, 0.38));
+}
+.msf-star-svg {
+  overflow: visible;
+}
+
+/* Subtle translucent engraved star recess: lets the hand-drawn parchment grid shine through */
+.msf-star-track {
+  filter: brightness(0.20) sepia(0.45);
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+}
+.msf-star-guide {
+  fill: none;
+  stroke: rgba(98, 28, 34, 0.34);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/* Warm burnished P5 gold star core harmonized with antique parchment & gothic ink */
+.msf-star-fill {
+  filter: saturate(1.06) brightness(0.99) contrast(1.06)
+    drop-shadow(0 0 7px rgba(236, 174, 42, 0.42))
+    drop-shadow(0 4px 6px rgba(42, 10, 16, 0.50));
+}
+.msf-star-rim {
+  fill: none;
+  stroke: #3c1414;
+  stroke-width: 2.2;
+  stroke-linejoin: miter;
+}
+.msf-star-sheen {
+  fill: none;
+  stroke: rgba(255, 245, 194, 0.72);
+  stroke-width: 1.0;
+  stroke-linejoin: miter;
+}
+.msf-star-surge {
+  mix-blend-mode: screen;
+  filter: blur(2.5px);
+}
+.msf-center-gem {
+  fill: #fff3c4;
+  stroke: #6e151d;
+  stroke-width: 2;
+}
+.msf-tip-gem {
+  fill: #fff2c2;
+  stroke: #561118;
+  stroke-width: 1.6;
+  transition: fill 160ms ease;
+}
+.msf-tip-gem.is-active {
+  fill: #ffe15c;
+  stroke: #8e1522;
+}
+.msf-tip-gem.is-pulse {
+  fill: #ffffff;
+  stroke: #e2961f;
+  filter: drop-shadow(0 0 6px #ffd44d);
+}
+
+/* P5 x Manosaba Slanted Rank Badges */
+.msf-rank-shadow {
+  fill: rgba(114, 18, 28, 0.85);
+}
+.msf-rank-plate {
+  fill: #181014;
+  stroke: #ebd096;
+  stroke-width: 2.6;
+  transition: fill 180ms ease, stroke 180ms ease;
+}
+.msf-rank-text {
+  fill: #fff1c9;
+  font: 900 italic 20px/1 "Arial Black", Impact, Georgia, sans-serif;
+  letter-spacing: 0.02em;
+}
+.msf-rank-badge.is-active .msf-rank-shadow {
+  fill: #140c10;
+}
+.msf-rank-badge.is-active .msf-rank-plate {
+  fill: #ffd83b;
+  stroke: #181014;
+  stroke-width: 3.4;
+}
+.msf-rank-badge.is-active .msf-rank-text {
+  fill: #170e12;
+}
+.msf-rank-badge.is-max .msf-rank-plate {
+  stroke: #ffe384;
+  stroke-width: 3.2;
+}
+.msf-rank-badge.is-max .msf-rank-text {
+  fill: #ffea96;
+}
+.msf-rank-inner {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.msf-rank-inner.is-popping {
+  animation: msf-badge-pop 560ms cubic-bezier(0.18, 1.4, 0.32, 1) forwards;
+}
+@keyframes msf-badge-pop {
+  0%   { transform: scale(1) rotate(0deg); }
+  35%  { transform: scale(1.68) rotate(12deg); }
+  70%  { transform: scale(0.92) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* Airy Gothic Title Ribbons (zero plaque collision) */
+.msf-caption-plate {
+  fill: rgba(24, 15, 19, 0.86);
+  stroke: rgba(226, 192, 134, 0.65);
+  stroke-width: 1.5;
+  transition: fill 160ms ease, stroke 160ms ease;
+}
+.msf-stat-caption {
+  fill: #f6e7cf;
+  font: 700 17px/1 "Source Han Serif SC", WitchMincho, "Songti SC", serif;
+  letter-spacing: 0.06em;
+}
+.msf-caption-wrap.is-active .msf-caption-plate {
+  fill: #7d1522;
+  stroke: #ffda63;
+  stroke-width: 2;
+}
+.msf-caption-wrap.is-active .msf-stat-caption {
+  fill: #fff4cc;
+}
+.msf-caption-wrap.is-max .msf-caption-plate {
+  stroke: #f6cb5a;
+}
+
+.msf-hit {
+  position: absolute;
+  width: 21%;
+  height: 19%;
+  transform: translate(-50%, -50%);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.msf-hit:focus-visible {
+  outline: 2px solid #9a6615;
+  outline-offset: 2px;
+}
+
+/* ===== SVG Kinetic Upgrade FX Primitives ===== */
+.msf-star-wave {
+  fill: none;
+  stroke: rgba(255, 218, 72, 0.88);
+  stroke-width: 5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: msf-wave-expand 880ms cubic-bezier(0.14, 0.9, 0.25, 1) forwards;
+}
+.msf-star-wave.is-rankup {
+  stroke: #fff1a8;
+  stroke-width: 7;
+  filter: drop-shadow(0 0 10px #e82c38);
+}
+@keyframes msf-wave-expand {
+  0%   { transform: scale(0.35) rotate(-18deg); opacity: 0.95; stroke-width: 7; }
+  65%  { opacity: 0.65; }
+  100% { transform: scale(2.35) rotate(12deg); opacity: 0; stroke-width: 1; }
+}
+
+.msf-ray-beam {
+  fill: rgba(255, 224, 98, 0.85);
+  mix-blend-mode: screen;
+  filter: blur(1.5px);
+  animation: msf-beam-flash 720ms cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+}
+.msf-ray-beam.is-rankup {
+  fill: rgba(255, 246, 178, 0.95);
+  filter: drop-shadow(0 0 12px #ffcf33);
+}
+@keyframes msf-beam-flash {
+  0%   { opacity: 0; }
+  18%  { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.msf-shard {
+  opacity: 0;
+  animation: msf-shard-burst 920ms cubic-bezier(0.12, 0.92, 0.22, 1) forwards;
+}
+.msf-shard.is-gold {
+  fill: #ffe35c;
+  stroke: #190e12;
+  stroke-width: 1.8;
+}
+.msf-shard.is-crimson {
+  fill: #c91d2e;
+  stroke: #ffe79a;
+  stroke-width: 1.4;
+}
+@keyframes msf-shard-burst {
+  0%   { opacity: 1; transform: translate(0, 0) scale(1.3) rotate(0deg); }
+  65%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.35) rotate(var(--rot)); }
+}
+
+/* Five-stat result cut-in. The first notes play over the current scene. */
+.msf-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  container-type: size;
+  outline: none;
+  background: rgba(10, 6, 9, 0.21);
+  transition: background 240ms ease;
+  font-family: "Source Han Serif SC", WitchMincho, "Songti SC", Georgia, serif;
+}
+.msf-overlay.is-open {
+  background: rgba(10, 6, 9, 0.56);
+}
+.msf-controls {
+  position: absolute;
+  right: 2.6%;
+  top: 3.5%;
+  z-index: 5;
+  display: flex;
+  gap: .48em;
+  font: 800 clamp(12px, 1.3cqw, 21px)/1 WitchMincho, serif;
+  transform: skew(-9deg);
+}
+.msf-controls button {
+  color: #fff1d7;
+  background: #180e13;
+  font: inherit;
+  border: 1.5px solid #dfc9a1;
+  box-shadow: .18em .18em #941c27;
+  padding: .45em .9em;
+  min-height: 28px;
+}
+.msf-controls .msf-speed {
+  color: #ffdb44;
+  border-color: currentColor;
+  font: 900 italic 1.18em/1 Arial, sans-serif;
+  min-width: 3.35em;
+}
+.msf-counter {
+  display: grid;
+  place-items: center;
+  padding-inline: .8em;
+  background: #180e13ed;
+  border-left: .2em solid #e5be67;
+  color: #fff1d7;
+  font: 800 1.05em/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.msf-controls button:is(:hover,:focus-visible) {
+  background: #8f1322;
+  color: white;
+}
+
+.msf-overlay.is-climax {
+  animation: msf-micro-shake 340ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes msf-micro-shake {
+  0%   { transform: translate(0, 0); }
+  18%  { transform: translate(-7px, 4px); }
+  38%  { transform: translate(6px, -5px); }
+  58%  { transform: translate(-4px, 2px); }
+  78%  { transform: translate(3px, -2px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* Kinetic Diagonal Obsidian & Crimson Slash Curtain */
+.msf-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.msf-slash {
+  position: absolute;
+  inset: -10%;
+  background: linear-gradient(
+    118deg,
+    transparent 13%,
+    #b51a2a 13.3%, #b51a2a 14.9%,
+    #f3cc68 15.0%, #f3cc68 15.5%,
+    rgba(16, 10, 14, 0.96) 15.7%,
+    rgba(25, 13, 19, 0.96) 84.3%,
+    #f3cc68 84.5%, #f3cc68 85.1%,
+    #9f1725 85.2%, #9f1725 86.7%,
+    transparent 87.0%
+  );
+  clip-path: polygon(0 50%, 100% 50%, 100% 50%, 0 50%);
+  transition: clip-path 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+.msf-overlay.is-open .msf-slash {
+  clip-path: polygon(0 5%, 100% 0%, 100% 95%, 0 100%);
+}
+.msf-overlay.is-climax .msf-slash {
+  background: linear-gradient(
+    118deg,
+    transparent 11.5%,
+    #ffd752 11.8%, #ffd752 13.3%,
+    #c61b2c 13.5%, #c61b2c 15.3%,
+    rgba(22, 10, 15, 0.97) 15.5%,
+    rgba(38, 12, 20, 0.97) 84.5%,
+    #c61b2c 84.7%, #c61b2c 86.5%,
+    #ffd752 86.7%, #ffd752 88.2%,
+    transparent 88.5%
+  );
+}
+
+/* Animated Diagonal P5 Speedlines inside the dark slash */
+.msf-speedlines {
+  position: absolute;
+  inset: -40%;
+  background: repeating-linear-gradient(
+    -26deg,
+    transparent 0 26px,
+    rgba(196, 30, 46, 0.08) 26px 32px,
+    transparent 32px 68px,
+    rgba(248, 208, 92, 0.05) 68px 72px
+  );
+  animation: msf-lines-drift 7s linear infinite;
+}
+@keyframes msf-lines-drift {
+  from { transform: translateX(0); }
+  to   { transform: translateX(144px); }
+}
+
+/* Giant Faint Nested P5 Star Crest rotating behind the active star */
+.msf-bg-star {
+  position: absolute;
+  left: 26%;
+  top: 50%;
+  width: min(68cqw, 760px);
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.24;
+  animation: msf-bg-spin 22s linear infinite;
+}
+.msf-bg-star-outer {
+  fill: rgba(255, 255, 255, 0.05);
+  stroke: rgba(235, 190, 92, 0.26);
+  stroke-width: 2;
+}
+.msf-bg-star-mid {
+  fill: none;
+  stroke: rgba(190, 28, 44, 0.36);
+  stroke-width: 3;
+}
+.msf-bg-star-inner {
+  fill: rgba(255, 212, 72, 0.05);
+  stroke: rgba(255, 224, 118, 0.22);
+  stroke-width: 2;
+}
+.msf-overlay.is-climax .msf-bg-star {
+  opacity: 0.42;
+}
+@keyframes msf-bg-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* Climax Breakthrough Impact Flash */
+.msf-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 36% 50%, rgba(255, 246, 188, 0.92), rgba(242, 166, 38, 0.55) 34%, rgba(168, 22, 36, 0.25) 68%, transparent 100%);
+  mix-blend-mode: screen;
+}
+.msf-overlay.is-climax .msf-flash {
+  animation: msf-flash-pop 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes msf-flash-pop {
+  0%   { opacity: 0.96; }
+  100% { opacity: 0; }
+}
+
+/* ===== Main Two-Column Cut-In Stage Layout ===== */
+.msf-stage-card {
+  position: relative;
+  z-index: 2;
+  width: 90%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.88fr);
+  align-items: center;
+  gap: clamp(14px, 3cqw, 40px);
+  padding: clamp(10px, 2cqw, 24px);
+}
+
+/* Left Star Container with P5 Elastic Spin-Slam */
+.msf-fx-star {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 45cqw;
+  justify-self: center;
+  opacity: 0;
+}
+.msf-stat-banner {
+  top: 52%;
+  left: 49%;
+  width: 62%;
+  transform: translate(-50%, -50%);
+}
+.msf-callout-sub {
+  white-space: nowrap;
+}
+.msf-stat-tag, .msf-delta-tag {
+  display: inline-block;
+  vertical-align: middle;
+}
+.msf-delta-tag {
+  margin-left: .16em;
+}
+
+/* ===== Right Slanted Gothic x P5 Readout Card ===== */
+.msf-info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(9px, 1.3cqw, 15px);
+  padding: clamp(16px, 2.2cqw, 26px);
+  background: linear-gradient(142deg, rgba(244, 233, 217, 0.97), rgba(226, 210, 189, 0.97));
+  color: #261918;
+  border: 2px solid #5c3d32;
+  outline: 3px double #8e1824;
+  outline-offset: 4px;
+  box-shadow: 11px 11px 0 rgba(126, 18, 30, 0.86), 0 20px 44px rgba(0, 0, 0, 0.72);
+  transform: translateX(58px) skewX(-3deg);
+  opacity: 0;
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1) 120ms, opacity 260ms ease 120ms, box-shadow 260ms ease;
+}
+.msf-overlay.is-open .msf-info {
+  transform: translateX(0) skewX(-1.4deg);
+  opacity: 1;
+}
+.msf-overlay.is-climax .msf-info {
+  outline-color: #d99b26;
+  box-shadow: 12px 12px 0 #cf921c, 0 0 38px rgba(255, 204, 72, 0.38);
+}
+
+.msf-break-stamp {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  padding: 2px 10px;
+  background: #961624;
+  color: #ffe792;
+  border: 2px double #ffe388;
+  font: 900 clamp(11px, 1.15cqw, 15px)/1.25 "Source Han Serif SC", serif;
+  letter-spacing: 0.14em;
+  transform: rotate(9deg) scale(2.1);
+  opacity: 0;
+  pointer-events: none;
+}
+.msf-overlay.is-result .msf-break-stamp {
+  animation: msf-stamp-hit 420ms cubic-bezier(0.16, 1.3, 0.3, 1) 80ms forwards;
+}
+@keyframes msf-stamp-hit {
+  0%   { opacity: 0; transform: rotate(18deg) scale(2.3); }
+  70%  { opacity: 1; transform: rotate(6deg) scale(0.92); }
+  100% { opacity: 1; transform: rotate(8deg) scale(1); }
+}
+
+.msf-info-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.msf-stat-tag {
+  padding: 3px 15px;
+  background: #170e12;
+  color: #fff0d4;
+  border: 2px solid #ffd54a;
+  box-shadow: 3px 3px 0 #8a1624;
+  font-size: clamp(18px, 2.2cqw, 28px);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  transform: rotate(-2.5deg);
+}
+.msf-delta-tag {
+  font: 900 italic clamp(26px, 3.2cqw, 40px)/1 "Arial Black", Georgia, sans-serif;
+  color: #a61624;
+  text-shadow: 2px 2px 0 #fff5d8;
+}
+.msf-notes-row {
+  display: inline-flex;
+  gap: 3px;
+  font-size: clamp(20px, 2.2cqw, 28px);
+  color: #cf8312;
+}
+.msf-head-note {
+  display: inline-block;
+  width: 1em;
+  height: 1.12em;
+  opacity: 0;
+  transform: translateY(10px) scale(0.5);
+}
+.msf-overlay.is-open .msf-head-note {
+  animation: msf-head-note-pop 420ms cubic-bezier(0.18, 1.4, 0.3, 1) calc(260ms + var(--idx) * 110ms) forwards;
+}
+@keyframes msf-head-note-pop {
+  0%   { opacity: 0; transform: translateY(12px) scale(0.4) rotate(-18deg); }
+  65%  { opacity: 1; transform: translateY(-4px) scale(1.22) rotate(8deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(-4deg); }
+}
+
+.msf-rank-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1.5px solid rgba(94, 64, 52, 0.42);
+}
+.msf-rank-num {
+  padding: 2px 9px;
+  background: #231319;
+  color: #ffde5c;
+  font: 900 italic clamp(13px, 1.45cqw, 19px)/1.1 "Arial Black", Georgia, sans-serif;
+  letter-spacing: 0.06em;
+  transform: skewX(-8deg);
+  transition: background 200ms ease, color 200ms ease, transform 220ms ease;
+}
+.msf-overlay.is-climax .msf-rank-num {
+  background: #a31523;
+  color: #fff29a;
+  box-shadow: 3px 3px 0 #1a0d11;
+  transform: skewX(-8deg) scale(1.04);
+  margin-right: .4em;
+}
+.msf-rank-titles {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: clamp(15px, 1.65cqw, 22px);
+  font-weight: 800;
+}
+.msf-rank-old {
+  color: #2c1d1b;
+  transition: color 240ms ease, opacity 240ms ease;
+}
+.msf-rank-new {
+  display: none;
+  color: #961422;
+}
+.msf-overlay.is-climax .msf-rank-old {
+  color: #7d6259;
+  text-decoration: line-through;
+  text-decoration-color: #9e1824;
+  text-decoration-thickness: 2px;
+  font-size: 0.86em;
+}
+.msf-overlay.is-climax .msf-rank-new {
+  display: inline;
+  animation: msf-title-in 380ms cubic-bezier(0.18, 1.25, 0.3, 1) forwards;
+}
+.msf-overlay.is-climax .msf-rank-new::before {
+  content: "▸ ";
+  color: #c78114;
+}
+@keyframes msf-title-in {
+  0%   { opacity: 0; transform: translateX(14px) scale(1.16); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* Tilted P5 Progress Meter */
+.msf-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.msf-meter-track {
+  position: relative;
+  height: 13px;
+  background: #281b1e;
+  border: 1.5px solid #5c3f36;
+  transform: skewX(-12deg);
+  overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+.msf-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #981825, #d67e1f 58%, #ffe14d);
+}
+.msf-meter-glow {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 250, 200, 0.65), transparent);
+  transform: translateX(-100%);
+}
+.msf-overlay.is-surging .msf-meter-glow {
+  animation: msf-meter-sheen 900ms ease-in-out infinite;
+}
+@keyframes msf-meter-sheen {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(120%); }
+}
+
+.msf-meter-nums {
+  font: 700 clamp(12px, 1.15cqw, 15px)/1.2 Georgia, serif;
+  color: #5b4139;
+  font-variant-numeric: tabular-nums;
+}
+.msf-meter-nums strong {
+  color: #8f1622;
+  font-size: 1.15em;
+}
+
+.msf-reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(12px, 1.25cqw, 16px);
+  line-height: 1.55;
+  color: #442f28;
+}
+.msf-hint {
+  align-self: flex-end;
+  font-size: clamp(10px, 1cqw, 13px);
+  color: #7c6359;
+  letter-spacing: 0.06em;
+}
+
+@container (min-width: 1281px) {
+  .msf-info { padding: 2cqw; gap: 1.15cqw; }
+  .msf-stat-tag, .msf-notes-row { font-size: 2.2cqw; }
+  .msf-delta-tag { font-size: 3.1cqw; }
+  .msf-break-stamp { font-size: 1.15cqw; }
+  .msf-rank-num { font-size: 1.45cqw; }
+  .msf-rank-titles { font-size: 1.65cqw; }
+  .msf-meter-nums { font-size: 1.15cqw; }
+  .msf-meter-track { height: 1cqw; }
+  .msf-reason { font-size: 1.25cqw; }
+  .msf-hint { font-size: 1cqw; }
+}
+/* The mobile player rotates a landscape stage inside the portrait viewport. */
+@container (max-width: 850px) {
+  .msf-stage-card { width: 96%; gap: 2cqw; padding: 1.5cqw; }
+  .msf-info { gap: 1.1cqw; padding: 1.7cqw; outline-offset: 2px; }
+  .msf-info-head, .msf-rank-row { gap: .95cqw; }
+  .msf-stat-tag { padding: .2cqw 1cqw; font-size: 2.35cqw; }
+  .msf-delta-tag { font-size: 3.2cqw; }
+  .msf-break-stamp { top: 1cqw; right: .8cqw; font-size: 1.45cqw; padding: .3cqw .7cqw; }
+  .msf-rank-row { padding-top: .8cqw; }
+  .msf-rank-num { font-size: 1.65cqw; padding: .38cqw .66cqw; }
+  .msf-rank-titles { font-size: 1.95cqw; gap: .6cqw; }
+  .msf-notes-row { font-size: 2.3cqw; }
+  .msf-reason, .msf-meter-nums { font-size: 1.7cqw; }
+  .msf-meter { gap: .55cqw; }
+  .msf-meter-track { height: 1.5cqw; }
+  .msf-hint { font-size: 1.45cqw; }
+  .msf-controls { right: 2%; top: 2%; }
+}
+@container (aspect-ratio < 1) {
+  .msf-stage-card { grid-template-columns: 1fr; max-width: 440px; }
+  .msf-fx-star { max-width: 315px; }
+  .msf-bg-star { left: 50%; top: 34%; width: 110cqw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msf-overlay, .msf-overlay * { animation: none !important; transition: none !important; }
+  .msf-overlay .msf-head-note { opacity: 1; transform: none; }
+  .msf-overlay .msf-break-stamp { opacity: 1; transform: rotate(8deg); }
+}

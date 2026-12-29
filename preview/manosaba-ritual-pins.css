@@ -1,0 +1,23 @@
+.w-ring {--pin-size:13%;position:relative;width:min(100%,41cqw);aspect-ratio:1;flex:none;margin-top:3.5cqw}
+.w-ring-ink {position:absolute;inset:0;width:100%;height:100%;opacity:.48;pointer-events:none}
+.w-seal {position:absolute;left:50%;top:50%;width:33%;height:33%;transform:translate(-50%,-50%);box-shadow:inset 0 0 0 1px #66474380;border-radius:50%;background:radial-gradient(ellipse,#ad93914f,transparent 74%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#52383b}
+.w-seal .w-herald {width:calc(var(--pin-size) * 100 / 33);margin-bottom:2%}
+.w-seal small {font-size:1.0cqw;letter-spacing:.23em}
+.w-seal strong {font-size:2.25cqw;letter-spacing:.09em}
+.w-screen .w-node {position:absolute;width:var(--pin-size);aspect-ratio:1;transform:translate(-50%,-100%);font-size:1.18cqw;line-height:1;color:#48362f;isolation:isolate}
+.w-herald {display:block;position:relative;flex:none;aspect-ratio:1;filter:saturate(.85) drop-shadow(0 .17cqw .18cqw #190f0a88)}
+.w-node .w-herald,.w-pin {position:absolute;inset:0;width:100%;height:100%}
+.w-node[data-anchored=true] .w-herald {filter:drop-shadow(0 0 .32cqw #ecae68) drop-shadow(0 .14cqw .12cqw #351b11aa)}
+.w-node[data-fate=dead] .w-herald {filter:grayscale(1) brightness(.53) contrast(1.15) drop-shadow(0 .16cqw .16cqw #251d1b77)}
+.w-number {position:absolute;top:101%;left:50%;transform:translateX(-50%);letter-spacing:.04em}
+.w-node:hover .w-number,.w-node:focus-visible .w-number {color:#802f40;text-decoration:underline}
+.w-paper-face {position:absolute;inset:7% 9% 21%;border-radius:50%;overflow:hidden;background:#443d3b}
+.w-paper-face img {position:absolute;top:0;height:auto;width:113%;left:-7%}
+.w-paper-face[data-id=Noah] img {width:121%;left:-10%}
+.w-cross {position:absolute;inset:8% 4% 16%;pointer-events:none}
+.w-cross::before,.w-cross::after {content:'';position:absolute;inset:0;background:#76333b;clip-path:polygon(0 3%,10% 4%,53% 46%,100% 96%,88% 93%,49% 59%,5% 16%)}
+.w-cross::after {transform:scaleX(-1)}
+.w-screen.w-book .w-hearing-button {border:0;outline:0;color:#f4e9de;background:var(--w-normal) center/100% 100% no-repeat;padding:.72cqw 2cqw;font-weight:600}
+.w-screen.w-book .w-hearing-button:is(:hover,:focus-visible) {background:var(--w-hover) center/100% 100% no-repeat;color:white}
+.w-screen.w-book .w-hearing-button:focus-visible {outline:2px solid #7d4353;outline-offset:2px}
+.w-node:disabled {cursor:default;color:#716561}

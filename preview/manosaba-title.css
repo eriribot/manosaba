@@ -1,0 +1,109 @@
+#cover.manosaba-title {
+  display: block;
+  overflow: hidden;
+  background: #000;
+  isolation: isolate;
+}
+#cover.manosaba-title img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  user-select: none;
+  pointer-events: none;
+}
+#cover.manosaba-title .mt-background,
+#cover.manosaba-title .mt-underlay,
+#cover.manosaba-title .mt-wrapper,
+#cover.manosaba-title .mt-curtain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#cover.manosaba-title .mt-background {
+  object-fit: cover;
+  animation: mt-focus 2.7s cubic-bezier(.25,.46,.45,.94) both;
+}
+#cover.manosaba-title .mt-curtain {
+  background: #000;
+  pointer-events: none;
+  animation: mt-open 1.8s ease-out both;
+}
+#cover.manosaba-title .mt-wrapper {
+  animation: mt-show 1.5s ease-out 3s both;
+}
+#cover.manosaba-title .mt-logo {
+  left: 58.45703125%;
+  top: 1.94444444%;
+  width: 41.4453125%;
+  height: 43.19444444%;
+}
+#cover.manosaba-title .mt-version {
+  position: absolute;
+  right: 2.5390625%;
+  bottom: 3.92361111%;
+  color: #ffffffc0;
+  font-size: 1.5625cqw;
+  line-height: 1;
+}
+#cover.manosaba-title .mt-button {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  opacity: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+#cover.manosaba-title .mt-button:disabled { cursor: default; }
+#cover.manosaba-title .mt-button::before,
+#cover.manosaba-title .mt-button::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+#cover.manosaba-title .mt-button::before {
+  left: var(--mt-img-left);
+  bottom: var(--mt-img-bottom);
+  width: var(--mt-img-width);
+  height: var(--mt-img-height);
+  background-image: var(--mt-normal);
+}
+#cover.manosaba-title .mt-button::after {
+  left: var(--mt-label-left);
+  bottom: var(--mt-label-bottom);
+  width: var(--mt-label-width);
+  height: var(--mt-label-height);
+  background-image: var(--mt-label);
+  opacity: 0;
+}
+#cover.manosaba-title .mt-button:enabled:is(:hover,:focus-visible,:active)::before {
+  background-image: var(--mt-highlighted);
+}
+#cover.manosaba-title .mt-button:enabled:is(:hover,:focus-visible,:active)::after { opacity: 1; }
+#cover.manosaba-title .mt-button:focus-visible { outline-offset: 0; }
+#cover.manosaba-title .mt-button[data-title-action="load"]:disabled::before {
+  background-image: url('/resource/RepoPublic/Home/Button_LoadGame_Locked.png');
+}
+@keyframes mt-focus {
+  from { transform: scale(1.05); filter: blur(.31cqw); }
+  to { transform: scale(1); filter: blur(0); }
+}
+@keyframes mt-open { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mt-show {
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}
+#cover.manosaba-title.mt-revealed .mt-wrapper,
+#cover.manosaba-title.mt-revealed .mt-background,
+#cover.manosaba-title.mt-revealed .mt-curtain { animation-duration: .001s; animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  #cover.manosaba-title .mt-wrapper,
+  #cover.manosaba-title .mt-background,
+  #cover.manosaba-title .mt-curtain { animation-duration: .001s; animation-delay: 0s; }
+}

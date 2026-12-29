@@ -1,0 +1,241 @@
+/* The stage is a 16:9 container. Keep the paper and floor map inside it. */
+.ma-handset .ma-activity-app {
+  position:absolute;left:17%;width:68%;top:79.6%;height:8%;display:grid;place-content:center;
+  color:#ffeacc;background:#4a242b;border:1px solid #35191f;outline:1px solid #c6a988;outline-offset:-.32cqw;
+  box-shadow:.16cqw .2cqw #29151a88;font:700 1.7cqw/1.2 WitchMincho,serif;letter-spacing:.13em
+}
+.ma-handset .ma-activity-app span {font-size:1.08cqw;letter-spacing:.045em}
+.ma-handset .ma-activity-app:is(:hover,:focus-visible) {background:#772734}
+.ma-activities {
+  --ink:url('/resource/RepoPublic/UI_Common/ButtonBase_Default.png');
+  --wine:url('/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png');
+  --rule:url('/resource/RepoPublic/UI_Log/NameUnderline.png');
+  --flourish:url('/resource/RepoPublic/UI_WitchBook_2/Note_TitleUnderline.png');
+  background:#2e1d24 url('/resource/RepoPublic/UI_WitchBook_2/Background_2.png') center/cover no-repeat;
+  color:#3e2423;font:500 1.45cqw/1.45 WitchMincho,serif
+}
+.ma-activities :is(h1,h2,p){margin:0}
+/* The close sprite's transparent lower margin sits over the list's “全部” control. */
+.ma-activities .ma-screen-close {z-index:2;clip-path:inset(0 0 25%)}
+.ma-map-heading {
+  position:absolute;top:4.8%;left:4.4%;display:flex;align-items:center;gap:2cqw;
+  color:#fff0d8;text-shadow:0 .07em .1em #150c0f,0 0 .35em #1c1015
+}
+.ma-map-heading h1 {position:relative;font:800 3cqw/1.12 WitchMincho,serif;letter-spacing:.13em}
+.ma-map-heading h1::after {
+  content:'';position:absolute;inset:90% 0 auto -.35cqw;height:2.4cqw;
+  background:url('/resource/RepoPublic/UI_WitchBook_2/Rule_SubtitleUnderline.png') center/100% 100% no-repeat
+}
+.ma-map-heading span {font-weight:700;font-size:1.7cqw}
+.ma-map-heading strong {
+  color:#ffe5ab;background:var(--wine) center/100% 100% no-repeat;padding:.3em 1.08em;transform:rotate(-4deg);
+  font:bold italic 1.7cqw/1.25 Georgia,serif;filter:drop-shadow(.1cqw .2cqw .13cqw #16090bcc)
+}
+.ma-map-plan {position:absolute;width:57%;left:3.6%;top:49%;transform:translateY(-50%);text-align:center}
+.ma-map-sheet {display:block;width:100%;height:100%;pointer-events:none}
+.ma-map-plan .ma-map-pin {
+  position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;
+  color:#f8ebd6;font:800 1.48cqw/1.3 WitchMincho,serif
+}
+.ma-map-room,.ma-map-empty {
+  display:block;position:relative;isolation:isolate;padding:.17em 1.15em .22em;white-space:nowrap;
+  color:#291719;text-shadow:0 .04em .1em #f3ddce;letter-spacing:.05em
+}
+.ma-map-room::before,.ma-map-empty::before {
+  content:'';position:absolute;inset:-.27em -.1em;z-index:-1;pointer-events:none;
+  background:url('/resource/RepoPublic/UI_Adv/Choice/ChoiceFrame_Default.png') center/100% 100% no-repeat;
+  filter:brightness(1.12) drop-shadow(0 .1cqw .1cqw #1a0d0cc9)
+}
+.ma-map-empty {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.ma-map-pin:is(:hover,:focus-visible,[aria-pressed=true]) .ma-map-room {color:#fff5dc;text-shadow:0 0 .15em #170914}
+.ma-map-pin:is(:hover,:focus-visible,[aria-pressed=true]) .ma-map-room::before {
+  background-image:url('/resource/RepoPublic/UI_Adv/Choice/ChoicesFrame_Highlighted.png')
+}
+.ma-map-pin:is(:hover,:focus-visible) {z-index:1}
+/* Leave room for the two rows of badges and their separate click targets on 1F. */
+.ma-map-pin[data-room="会客厅"] {margin-top:-1.4cqw}
+.ma-map-plan:has([data-room="庭院"] .ma-map-alert) .ma-map-pin[data-room="会客厅"] {margin-top:-2.8cqw}
+.ma-map-pin[data-room="庭院"] {margin-top:1.4cqw}
+.ma-investigation .ma-map-item b {font:700 1.36cqw/1.3 WitchMincho,serif}
+.ma-investigation .ma-map-item .ma-map-copy {grid-template-columns:4.6cqw 1fr;align-items:center}
+.ma-investigation .ma-map-copy small {font:bold 1.22cqw/1 Georgia,serif;letter-spacing:.05em}
+.ma-investigation button[data-visited=true]:disabled {opacity:1;filter:none}
+.ma-investigation .ma-map-item[data-visited=true] :is(strong,b) {color:#69534c}
+.ma-investigation .ma-map-item[data-visited=true] strong {text-decoration:line-through;text-decoration-color:#986c6299}
+.ma-investigation .ma-map-pin[data-visited=true] .ma-map-room {color:#5d4f4c}
+.ma-investigation .ma-map-pin[data-visited=true] .ma-map-room::after {
+  content:'已查';position:absolute;right:-.65em;bottom:-.25em;border:.1em double currentColor;
+  border-radius:.1em;padding:0 .16em;font:800 1.19cqw/1.25 WitchMincho,serif;
+  text-align:center;color:#8e2438;background:#e9d8c2;transform:rotate(-16deg)
+}
+/* Three guest rooms share a narrow strip along the top of the first floor. */
+.ma-investigation .ma-map-pin[data-area^=Chamber] .ma-map-room {padding-inline:.8em;font-size:1.28cqw}
+.ma-investigation .ma-map-pin[data-area=ChamberSalamander] {margin-left:-6.4cqw}
+.ma-investigation .ma-map-pin[data-area=ChamberSalamander] ~ [data-area=ChamberUndine] {margin-left:-3.2cqw}
+.ma-investigation .ma-map-pin[data-area=FrontGuesthouse] {margin-top:.85cqw}
+.ma-map-faces {display:flex;align-items:center;justify-content:center;gap:.12cqw}
+.ma-map-faces .w-herald {width:3.95cqw}
+.ma-map-faces b {position:relative;background:#382326;color:#fff0ca;font-size:1.1cqw;padding:.22em}
+.ma-map-face {
+  flex:none;width:3.8cqw;height:3.8cqw;object-fit:cover;
+  background:url('/resource/RepoPublic/UI_Common/InitialFrame.png') center/cover no-repeat;
+  clip-path:polygon(0 0,100% 0,100% 82%,75% 97%,50% 100%,25% 97%,0 82%)
+}
+/* Match the selected floor's enamel diamond. Tapping the mark activates its button. */
+.ma-map-alert {
+  position:absolute;display:grid;place-items:center;isolation:isolate;
+  width:2.1cqw;aspect-ratio:1;font:900 1.96cqw/1 Georgia,serif;color:#fff6cd;
+  text-shadow:0 .08em .07em #380510;filter:drop-shadow(.04cqw .13cqw .1cqw #1a060d)
+}
+.ma-map-alert::before {
+  content:'';position:absolute;inset:6%;z-index:-1;transform:rotate(45deg);
+  background:linear-gradient(140deg,#ca4050,#77152b 75%);border:max(1px,.1cqw) solid #ffe2a7;
+  box-shadow:0 0 0 .09cqw #410d1e,inset 0 0 0 .1cqw #62172a
+}
+.ma-map-faces .ma-map-alert {top:-1.4cqw;right:-.2cqw}
+.ma-map-faces b:has(.ma-map-alert) {margin-left:1.55cqw}
+.ma-map-faces b .ma-map-alert {top:-2.55cqw;right:0}
+.ma-map-tab .ma-map-alert {top:0;right:.1cqw}
+.ma-map-special .ma-map-memory {display:flex;align-items:center;gap:.65cqw}
+.ma-map-special .ma-map-alert {position:relative;width:1.54cqw;font-size:1.48cqw}
+.ma-map-tabs {position:absolute;top:79.3%;left:32.1%;transform:translateX(-50%);display:flex;align-items:center;gap:1.3cqw}
+.ma-map-tabs .ma-map-tab {
+  --iron:url('/resource/RepoPublic/UI_Trial/FastButtonBase.png');
+  position:relative;color:#e6d6c5;width:7cqw;height:5.16cqw;font:700 1.52cqw/1 Georgia,serif;
+  background-image:var(--iron);
+  text-shadow:0 .08em .12em #140708;filter:drop-shadow(.12cqw .19cqw .16cqw #15090a)
+}
+.ma-map-tabs .ma-map-tab[data-floor=B1_1] {font-size:1.32cqw}
+.ma-map-tabs .ma-map-tab:is(:hover,:focus-visible,[aria-pressed=true]) {
+  color:#fff0c8;filter:drop-shadow(0 0 .22cqw #edaa72);
+  background-image:radial-gradient(ellipse closest-side,#8c233a 15%,#701f30bd 54%,transparent 67%),var(--iron)
+}
+.ma-map-tab[aria-pressed=true]::after {
+  content:'';position:absolute;top:82%;left:42%;width:16%;aspect-ratio:1;
+  transform:rotate(45deg);background:#872c3c;border:.09cqw solid #ffe5b4;box-shadow:inset 0 0 0 .16cqw #381521
+}
+.ma-map-paper {
+  position:absolute;left:61.5%;right:3.9%;top:10%;bottom:12.8%;isolation:isolate;
+  display:flex;flex-direction:column;box-sizing:border-box;padding:2.55cqw 2.18cqw 2.25cqw;color:#382427;
+  filter:drop-shadow(.22cqw .46cqw .32cqw #160e13d8)
+}
+/* Use the right leaf of the handbook. Keep the text upright and the binding at its left edge. */
+.ma-map-paper::before {
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:#baaaa3 url('/resource/RepoPublic/UI_WitchBook_1/Background_1.png') right bottom/194% 102% no-repeat;
+  transform:rotate(1.1deg);filter:brightness(1.18) sepia(.25);
+  clip-path:polygon(3% .4%,24% 0,30% 1.1%,67% 0,71% .66%,96% 0,99.5% 5%,99% 11%,100% 13%,99% 68%,100% 93%,
+    98% 99%,86% 99.4%,84% 99%,80% 100%,47% 99.4%,42% 98.9%,29% 99.7%,20% 99%,12% 100%,2% 99.6%,
+    0 96%,.7% 76%,0 63%,.35% 46%,0 27%,1.1% 25%,0 24%,.6% 13%,0 5%)
+}
+.ma-map-title {position:relative;display:flex;align-items:center;justify-content:center;padding-bottom:1.25cqw}
+.ma-map-title::after {
+  content:'';position:absolute;bottom:-.62cqw;width:85%;height:3cqw;
+  background:var(--flourish) center/100% 100% no-repeat;opacity:.76;pointer-events:none
+}
+.ma-map-paper h2 {font:800 2.04cqw/1.35 WitchMincho,serif;letter-spacing:.12em;color:#421e23}
+.ma-map-list,.ma-map-confirm {
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#77374599 transparent;scrollbar-width:thin;scrollbar-gutter:stable
+}
+.ma-map-list {position:relative}
+.ma-map-paper .ma-map-turn {position:absolute;bottom:0;left:40%;width:20%;height:2.45cqw}
+.ma-map-turn::after {
+  content:'';position:absolute;inset:0;
+  background:url('/resource/RepoPublic/UI_WitchBook_2/Arrow_Left.png') center/1.9cqw auto no-repeat;
+  transform:rotate(-90deg)
+}
+.ma-map-turn[data-up=true]::after {transform:rotate(90deg)}
+.ma-map-turn:is(:hover,:focus-visible)::after {filter:brightness(.55)}
+.ma-map-paper .ma-map-item {
+  position:relative;width:100%;display:flex;align-items:center;gap:.85cqw;padding:.83cqw .38cqw .83cqw .58cqw;
+  text-align:left;font:inherit
+}
+.ma-map-item::after {content:'';position:absolute;inset:auto .25cqw 0;height:.12cqw;background:var(--rule) center/100% 100% no-repeat;opacity:.42}
+.ma-map-item:enabled:is(:hover,:focus-visible) {background:linear-gradient(90deg,transparent,#802d4226 16%,#802d421c 83%,transparent);color:#812039}
+.ma-map-copy {flex:1;display:grid}
+.ma-map-copy strong {font-size:1.5cqw;line-height:1.24}
+.ma-map-copy small {font-size:1.14cqw;color:#705043}
+.ma-map-copy .ma-map-memory,.ma-map-special strong,.ma-map-item b {color:#881f33}
+.ma-map-copy .ma-map-memory {font-size:1.05cqw;font-weight:800}
+.ma-map-item b {white-space:nowrap;font:bold italic 1.42cqw Georgia,serif}
+.ma-map-confirm {padding:1.35cqw .4cqw 1cqw}
+.ma-map-confirm h2 {padding-bottom:.6cqw}
+.ma-map-confirm .ma-map-face {float:right;margin:0 0 .8cqw .8cqw}
+.ma-map-confirm strong {font-size:1.24cqw;color:#732733}
+.ma-map-paper .ma-map-desc {
+  margin:1.25cqw 0;padding-top:1.35cqw;white-space:pre-line;line-height:1.68;font-size:1.36cqw;
+  background:var(--rule) center top/100% .12cqw no-repeat
+}
+.ma-activities :is(.ma-map-all,.ma-map-cancel,.ma-map-send,.ma-map-skip) {
+  padding:.5em 1.25em;white-space:nowrap;font:700 1.4cqw/1.35 WitchMincho,serif;
+  color:#fff0d9;background-image:var(--ink);text-shadow:0 .06em .12em #220d12;
+  filter:drop-shadow(.1cqw .13cqw .09cqw #170e0d88)
+}
+.ma-activities :is(.ma-map-send,.ma-map-skip,.ma-map-all:hover,.ma-map-cancel:hover) {background-image:var(--wine)}
+.ma-map-title .ma-map-all {position:absolute;right:.1cqw;font-size:1.3cqw;padding:.3em .95em}
+.ma-map-confirm :is(.ma-map-cancel,.ma-map-send) {padding:.49em .93em}
+.ma-map-confirm .ma-map-cancel {margin-right:.8cqw}
+.ma-map-other {margin-top:1.8cqw}
+.ma-map-other .ma-map-item {justify-content:space-between}
+.ma-map-footer {position:absolute;left:3.6%;right:3.6%;bottom:2.8%;display:flex;justify-content:space-between;align-items:center}
+.ma-map-footer .ma-map-hint {font-size:1.25cqw;font-weight:600;color:#f9edd8;text-shadow:0 .08em .12em #11090c,0 0 .3em #130e0f}
+.ma-activities :is(.ma-map-skip,.ma-map-send):is(:hover,:focus-visible) {filter:brightness(1.28) drop-shadow(0 0 .14cqw #904153)}
+.ma-investigation .ma-map-footer {bottom:2%}
+.ma-investigation-actions,.ma-report-actions {display:flex;gap:1cqw;align-items:center}
+.ma-investigation-actions .ma-map-sweep,.ma-report-actions button {
+  background:var(--ink) center/100% 100% no-repeat;color:#fff3da;
+  padding:.58cqw 1.7cqw;font:700 1.5cqw/1.38 WitchMincho,serif;
+  text-shadow:0 .1em .2em #190f14;filter:drop-shadow(0 .16cqw .1cqw #0e090bc7);
+  display:flex;justify-content:center;align-items:center;gap:1cqw;white-space:nowrap;
+  cursor:pointer;border:none;min-height:3.7cqw
+}
+.ma-investigation-actions .ma-map-sweep[data-action=brief],.ma-report-actions .ma-report-listen {background-image:var(--wine)}
+.ma-map-sweep span {font-size:1.16cqw;letter-spacing:.02em;border-left:1px solid #efd6c188;padding-left:.9cqw;color:#edd7b9}
+.ma-investigation-actions .ma-map-sweep:is(:hover,:focus-visible),.ma-report-actions button:is(:hover,:focus-visible) {
+  filter:brightness(1.35) drop-shadow(0 .2cqw .18cqw #271114)
+}
+.ma-investigation-report {
+  --ink:url('/resource/RepoPublic/UI_Common/ButtonBase_Default.png');
+  --wine:url('/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png');
+  position:absolute;z-index:2;left:16%;right:16%;top:6.6%;height:59%;box-sizing:border-box;
+  display:grid;grid-template-rows:auto 1fr auto;gap:.7cqw;padding:1.6cqw 3.4cqw 1.8cqw;
+  color:#382023;font:600 1.42cqw/1.5 WitchMincho,serif;
+  background:#e0d1bd url('/resource/RepoPublic/UI_WitchBook_1/Background_1.png') right center/191% 110% no-repeat;
+  border:.22cqw double #6a4336;outline:.08cqw solid #835e4c;outline-offset:-.7cqw;
+  box-shadow:0 1cqw 3.5cqw #13080cca;
+}
+#stage:has(.mt-modal:not([hidden]),.ma-menu-screen:not([hidden]),dialog[open]) .ma-investigation-report {visibility:hidden}
+.ma-investigation-report :is(h2,h3,p) {margin:0}
+.ma-report-heading {display:flex;gap:1.45cqw;align-items:center;padding-bottom:.68cqw;border-bottom:.12cqw solid #69473d96}
+.ma-report-heading h2 {font:900 2.4cqw/1.18 WitchMincho,serif;letter-spacing:.14em}
+.ma-report-heading span {color:#69433c}
+.ma-report-heading b {margin-left:auto;border:.18cqw double currentColor;padding:0 .7cqw;color:#872433;transform:rotate(-6deg);letter-spacing:.16em}
+.ma-report-body {display:grid;grid-template-columns:44% 1fr;min-height:0;gap:1.4cqw;padding:.65cqw 0}
+.ma-report-rooms {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:.5cqw;max-height:100%;min-height:0}
+.ma-report-rooms .ma-report-place {
+  font:700 1.42cqw/1.22 WitchMincho,serif;color:#462824;cursor:pointer;
+  background:#f7eada55;border:1px solid #986e5777;padding:0 .2cqw;max-height:4.4cqw
+}
+.ma-report-place small {display:inline-block;margin-left:.4cqw;font-size:.8em;opacity:.88}
+.ma-report-rooms .ma-report-place:is([aria-pressed=true],:hover,:focus-visible) {background:#692331;color:#fff2d6}
+.ma-report-entry {border-left:1px solid #74493991;padding:0 .7cqw 0 1.5cqw;overflow:auto;scrollbar-color:#794e4099 transparent}
+.ma-report-entry h3 {font-size:1.68cqw;color:#712536}
+.ma-report-entry p {margin-top:.58cqw;line-height:1.55;text-align:justify}
+.ma-report-actions {justify-content:center;border-top:1px solid #75544380;padding-top:.85cqw}
+.ma-report-actions button {min-width:16cqw}
+@container (max-width:880px) {
+  .ma-investigation-report {left:8%;right:8%;font-size:1.75cqw}
+  .ma-report-rooms .ma-report-place,.ma-report-actions button,.ma-investigation-actions .ma-map-sweep {font-size:1.74cqw}
+  .ma-map-sweep span {font-size:1.36cqw}
+  .ma-map-paper {left:57%;right:1.8%;padding-right:2.6cqw}
+  .ma-map-list .ma-map-item {padding-block:.65cqw}
+  .ma-map-plan {width:53%;left:2%}
+  .ma-map-copy strong,.ma-map-footer .ma-map-hint,.ma-map-paper .ma-map-desc {font-size:1.64cqw}
+  .ma-map-copy small,.ma-map-copy .ma-map-memory,.ma-map-confirm strong {font-size:1.42cqw}
+  .ma-activities :is(.ma-map-cancel,.ma-map-send,.ma-map-skip){font-size:1.66cqw;min-height:3.7cqw}
+  .ma-map-title .ma-map-all {font-size:1.5cqw}
+  .ma-map-plan .ma-map-pin {font-size:1.58cqw}
+  .ma-map-tabs {left:28%}
+  .ma-map-footer .ma-map-hint {max-width:72%}
+  .ma-handset .ma-activity-app span {font-size:1.35cqw}
+}
