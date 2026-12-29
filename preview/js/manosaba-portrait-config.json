@@ -1,0 +1,327 @@
+{
+  "referenceResolution": [
+    2560,
+    1440
+  ],
+  "referencePPU": 100.0,
+  "actors": {
+    "Ema": {
+      "pivot": [
+        0.5,
+        0.695
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Hiro": {
+      "pivot": [
+        0.58,
+        0.695
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Meruru": {
+      "pivot": [
+        0.501,
+        0.676
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Hanna": {
+      "pivot": [
+        0.5,
+        0.655
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Sherry": {
+      "pivot": [
+        0.5,
+        0.655
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "AnAn": {
+      "pivot": [
+        0.5,
+        0.69
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Leia": {
+      "pivot": [
+        0.5,
+        0.75
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Coco": {
+      "pivot": [
+        0.5,
+        0.695
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Miria": {
+      "pivot": [
+        0.5,
+        0.685
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Margo": {
+      "pivot": [
+        0.5,
+        0.685
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Noah": {
+      "pivot": [
+        0.5,
+        0.7
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Nanoka": {
+      "pivot": [
+        0.46,
+        0.655
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Alisa": {
+      "pivot": [
+        0.5,
+        0.705
+      ],
+      "ppu": 100.0,
+      "cameraHeight": 30.0
+    },
+    "Yuki": {
+      "pivot": [
+        0.485,
+        0.675
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "Warden": {
+      "pivot": [
+        0.485,
+        0.52
+      ],
+      "ppu": 100.0,
+      "scale": 0.4
+    },
+    "Jailer": {
+      "pivot": [
+        0.42,
+        0.59
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "JailerB": {
+      "pivot": [
+        0.49,
+        0.625
+      ],
+      "ppu": 100.0,
+      "scale": 0.7
+    },
+    "JailerC": {
+      "pivot": [
+        0.44,
+        0.7
+      ],
+      "ppu": 100.0,
+      "scale": 0.75
+    },
+    "CreatureEma": {
+      "pivot": [
+        0.498,
+        0.739
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureHiro": {
+      "pivot": [
+        0.492,
+        0.74
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureMeruru": {
+      "pivot": [
+        0.485,
+        0.715
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureHanna": {
+      "pivot": [
+        0.496,
+        0.703
+      ],
+      "ppu": 100.0,
+      "scale": 0.54
+    },
+    "CreatureSherry": {
+      "pivot": [
+        0.475,
+        0.694
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureAnAn": {
+      "pivot": [
+        0.473,
+        0.68
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureLeia": {
+      "pivot": [
+        0.506,
+        0.742
+      ],
+      "ppu": 100.0,
+      "scale": 0.75
+    },
+    "CreatureCoco": {
+      "pivot": [
+        0.484,
+        0.736
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureMiria": {
+      "pivot": [
+        0.495,
+        0.707
+      ],
+      "ppu": 100.0,
+      "scale": 0.66
+    },
+    "CreatureMargo": {
+      "pivot": [
+        0.501,
+        0.715
+      ],
+      "ppu": 100.0,
+      "scale": 0.643
+    },
+    "CreatureNoah": {
+      "pivot": [
+        0.502,
+        0.735
+      ],
+      "ppu": 100.0,
+      "scale": 0.588
+    },
+    "CreatureNanoka": {
+      "pivot": [
+        0.488,
+        0.69
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "CreatureAlisa": {
+      "pivot": [
+        0.495,
+        0.746
+      ],
+      "ppu": 100.0,
+      "scale": 0.6
+    },
+    "Unknown": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "EmaFake": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "StrayNarehate": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "WitchCandidate1": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "WitchCandidate2": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "WitchCandidate3": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "Narehate": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "Rabbit": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "Girl": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    },
+    "BigWitch": {
+      "pivot": [
+        0.5,
+        0.0
+      ],
+      "ppu": 100.0
+    }
+  }
+}

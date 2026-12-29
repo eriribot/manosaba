@@ -59,7 +59,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '') {
       if(id!==serial||!active())return;
       if(href)win.URL.revokeObjectURL(href);
       href=win.URL.createObjectURL(new win.Blob([bytes],{type:'application/zip'}));
-      present('服务扩展已下载','解压后在酒馆目录运行：\nnode install.mjs --host <酒馆目录>\n然后重启酒馆，回到卡内安装资源即可。');
+      present('服务扩展已下载','在解压后的程序目录运行下方命令，把路径换成酒馆根目录。\nnode install.mjs --host "<酒馆目录>"\n然后重启酒馆，回到卡内安装资源即可。');
       const link=el(buttons,'a','重新保存程序 ZIP','padding:9px 14px;background:#f5dcbb;color:#361e1d;border-radius:7px;font-weight:600;');
       link.href=href;link.download='manosaba-node-v'+item.data.version+'.zip';
       details.textContent=(bytes.length/1e6).toFixed(2)+' MB';

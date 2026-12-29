@@ -1,6 +1,6 @@
 # 魔裁百破 · 安装说明
 
-玩家导入「魔裁百破.png」，在酒馆助手中启用本卡脚本，然后打开聊天。扩展会自动检查酒馆里的服务和资源：都已就绪就直接进入舞台，缺哪项就在「安装与资源」面板里装哪项，也可以随时手动关闭面板。
+导入「魔裁百破.png」，在酒馆助手中启用本卡脚本，然后打开聊天。扩展会自动检查酒馆里的服务和资源。都已就绪就直接进入舞台，缺项时会打开「安装与资源」面板。
 
 连接别人酒馆的手机不需要在手机上安装服务或下载素材，服主在自己的主机上装一次即可，所有连接这台主机的玩家共用资源。
 
@@ -9,13 +9,13 @@
 
 ## 1. 安装服务扩展
 
-在「安装与资源」面板点「下载服务扩展」，保存 `manosaba-node-v2.26.3.zip` 并在运行酒馆的电脑（或 Termux 家目录）解压到固定目录。也可以直接克隆本仓库使用。
+在「安装与资源」面板点「下载服务扩展」，将 `manosaba-node-v2.26.3.zip` 解压到运行酒馆的电脑或 Termux 家目录下的固定位置。有仓库访问权限也可以用 `git clone https://github.com/eriribot/manosaba.git` 获取程序。两种方式任选一种，进入解压或克隆后的程序目录再运行安装命令。
 
-需要 SillyTavern 1.19.1 或更高版本，以及带内置 `node:sqlite` 的 Node（Node 22.5+ / 25+ 均可）。执行一次下面的安装命令即可（加 `--dry-run` 可只看检查不写入）：
+需要 SillyTavern 1.19.1 或更高版本，以及能直接加载 `node:sqlite` 的 Node。执行一次对应平台的安装命令即可。加 `--dry-run` 可以只检查不写入。
 
 ### Windows
 
-在解压后的目录打开 PowerShell，把路径换成你的酒馆目录：
+在程序目录打开 PowerShell，把第一行的路径换成你的酒馆目录。
 
 ```powershell
 $st = "D:\SillyTavern"
@@ -23,6 +23,8 @@ node install.mjs --host "$st"
 ```
 
 ### 安卓 Termux
+
+通过 Git 克隆的用户直接在仓库目录执行最后一行。用 ZIP 安装且首次读取手机 Download 时，先执行 `termux-setup-storage` 允许访问。
 
 ```bash
 pkg install -y unzip
@@ -37,11 +39,11 @@ node install.mjs --host "$HOME/SillyTavern"
 
 ## 2. 在卡内安装资源
 
-重启后重新打开角色聊天：
+重启后重新打开角色聊天，从以下方式中选一种即可。
 
-1. **从主机下载目录导入**：把 `manosaba-resources-v2.26.3-720.zip` 放进主机下载目录（Termux 是 `~/storage/downloads`，Windows 是当前用户的 Downloads），点「导入下载目录里的包」。
-2. **选择本地 ZIP 上传**：点「选择资源 ZIP」，在弹窗确认后从浏览器传给酒馆并自动安装。
-3. **按 URL 下载**：服主在酒馆环境变量配置了 `MANOSABA_MEDIA_URL` 时，面板会出现「下载并安装资源」。支持任意 HTTP/HTTPS 直链和跳转；中断后重试会用 Range 断点续传。
+1. 把 `manosaba-resources-v2.26.3-720.zip` 放进主机下载目录（Termux 是 `~/storage/downloads`，Windows 是当前用户的 Downloads），点「导入下载目录里的包」。
+2. 点「选择资源 ZIP」，在弹窗确认后从浏览器传给酒馆并自动安装。
+3. 服主在酒馆环境变量配置 `MANOSABA_MEDIA_URL` 后，面板会出现「下载并安装资源」。支持 HTTP/HTTPS 直链和跳转。中断后重试会用 Range 断点续传。
 
 安装过程中关闭面板不会中断后台任务，再打开可以看到进度和报错原因。成功后舞台自动重连，不需要再重启酒馆。
 
@@ -56,9 +58,9 @@ node install.mjs --host "$HOME/SillyTavern"
 | 安卓 Termux、Linux | `~/.local/share/manosaba/resources/` |
 | Windows | `%LOCALAPPDATA%/Manosaba/resources/` |
 
-可用环境变量调整：
+可选的环境变量由启动酒馆的账号设置。
 
-- `MANOSABA_MEDIA_HOME`：自定义资源库目录。
-- `MANOSABA_DOWNLOAD_DIR`：自定义下载目录（用于「导入下载目录里的包」）。
-- `MANOSABA_MEDIA_URL`：默认资源包下载地址（HTTP 或 HTTPS 均可）。
-- `MANOSABA_VOICE_DIR`：自备语音目录；也可以放在程序目录下的 `manosaba-voices`。
+- `MANOSABA_MEDIA_HOME` 指定资源库目录。
+- `MANOSABA_DOWNLOAD_DIR` 指定「导入下载目录里的包」使用的目录。
+- `MANOSABA_MEDIA_URL` 指定默认资源包下载地址，支持 HTTP 和 HTTPS。
+- `MANOSABA_VOICE_DIR` 指定自备语音目录。也可以把语音放在程序目录下的 `manosaba-voices`。

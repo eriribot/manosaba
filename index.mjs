@@ -72,7 +72,7 @@ export async function init(router) {
       return res.status(400).json({error:'source',message:'请提供有效的 HTTP(S) 资源下载地址，或设置 MANOSABA_MEDIA_URL'});
     }
     if(kind==='upload'){
-      const session=upload={id:randomUUID(),stream:new PassThrough(),writing:false};
+      const session=upload={id:randomUUID(),offset:0,stream:new PassThrough(),writing:false};
       refreshTimeout(session);
       void transfer.run('upload',session.stream).catch(()=>{}).finally(()=>{
         clearTimeout(session.timer);

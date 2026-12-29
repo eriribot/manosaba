@@ -1,0 +1,305 @@
+[
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad01",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv05",
+  "line": 88,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv05:1044",
+  "zh": "挡在蕾雅的身前",
+  "ja": "レイアを庇った"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad02",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv07",
+  "line": 228,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv07:1109",
+  "zh": "跟在看守和亚里沙身后",
+  "ja": "看守とアリサの後を追った"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad03",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv13",
+  "line": 92,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv13:1046",
+  "zh": "表示赞成",
+  "ja": "賛成した"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad04",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv18",
+  "line": 490,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv18:1223",
+  "zh": "回答：逃往招待所",
+  "ja": "ゲストハウスと答えた"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad05",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv18",
+  "line": 490,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv18:1227",
+  "zh": "回答：总之先逃吧",
+  "ja": "とにかく逃げようと答えた"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad06",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv19",
+  "line": 119,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv19:1058",
+  "zh": "摇摇头说：算了没什么",
+  "ja": "やっぱりなんでもないと首を振った"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad07",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv20",
+  "line": 222,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv20:1105",
+  "zh": "半开玩笑地煽动雪莉",
+  "ja": "冗談まじりにシェリーをけしかけた"
+ },
+ {
+  "ending": "Act01_Chapter01/Act01_Chapter01_Bad08",
+  "path": "Act01_Chapter01/Act01_Chapter01_Adv33",
+  "line": 133,
+  "kind": "choice",
+  "optionId": "Act01_Chapter01/Act01_Chapter01_Adv33:1063",
+  "zh": "做出若有所思的表情",
+  "ja": "少し考える素振りを見せた"
+ },
+ {
+  "ending": "Act01_Chapter02/Act01_Chapter02_Bad01",
+  "path": "Act01_Chapter02/Act01_Chapter02_Adv03",
+  "line": 133,
+  "kind": "choice",
+  "optionId": "Act01_Chapter02/Act01_Chapter02_Adv03:1063",
+  "zh": "表示同意试试看",
+  "ja": "受けてみることにした"
+ },
+ {
+  "ending": "Act01_Chapter02/Act01_Chapter02_Bad02",
+  "path": "Act01_Chapter02/Act01_Chapter02_Adv05",
+  "line": 499,
+  "kind": "choice",
+  "optionId": "Act01_Chapter02/Act01_Chapter02_Adv05:1274",
+  "zh": "松开了抓住雪莉的手",
+  "ja": "シェリーから手を離した"
+ },
+ {
+  "ending": "Act01_Chapter03/Act01_Chapter03_Bad01",
+  "path": "Act01_Chapter03/Act01_Chapter03_Adv03",
+  "line": 66,
+  "kind": "choice",
+  "optionId": "Act01_Chapter03/Act01_Chapter03_Adv03:1028",
+  "zh": "把东西挖出来了",
+  "ja": "掘り出した"
+ },
+ {
+  "ending": "Act01_Chapter03/Act01_Chapter03_Bad02",
+  "path": "Act01_Chapter03/Act01_Chapter03_Adv12",
+  "line": 329,
+  "kind": "choice",
+  "optionId": "Act01_Chapter03/Act01_Chapter03_Adv12:1171",
+  "zh": "贴得更紧了",
+  "ja": "もっとくっついた"
+ },
+ {
+  "ending": "Act01_Chapter04/Act01_Chapter04_Bad01",
+  "path": "Act01_Chapter04/Act01_Chapter04_Adv02",
+  "line": 292,
+  "kind": "choice",
+  "optionId": "Act01_Chapter04/Act01_Chapter04_Adv02:1146",
+  "zh": "任她处置了",
+  "ja": "身を任せた"
+ },
+ {
+  "ending": "Act01_Chapter05/Act01_Chapter05_Bad01",
+  "path": "Act01_Chapter05/Act01_Chapter05_Adv06",
+  "line": 680,
+  "kind": "choice",
+  "optionId": "Act01_Chapter05/Act01_Chapter05_Adv06:1449",
+  "zh": "和梅露露交涉",
+  "ja": "メルルと話し合う"
+ },
+ {
+  "ending": "Act01_Chapter05/Act01_Chapter05_Bad02",
+  "path": "Act01_Chapter05/Act01_Chapter05_Adv09",
+  "line": 139,
+  "kind": "choice",
+  "optionId": "Act01_Chapter05/Act01_Chapter05_Adv09:1067",
+  "zh": "向梅露露走近",
+  "ja": "メルルに歩み寄った"
+ },
+ {
+  "ending": "Act02_Chapter01/Act02_Chapter01_Bad01",
+  "path": "Act02_Chapter01/Act02_Chapter01_Adv04",
+  "line": 544,
+  "kind": "choice",
+  "optionId": "Act02_Chapter01/Act02_Chapter01_Adv04:1260",
+  "zh": "拿起了拨火棍",
+  "ja": "火かき棒を手に取った"
+ },
+ {
+  "ending": "Act02_Chapter01/Act02_Chapter01_Bad02",
+  "path": "Act02_Chapter01/Act02_Chapter01_Adv19",
+  "line": 179,
+  "kind": "choice",
+  "optionId": "Act02_Chapter01/Act02_Chapter01_Adv19:1086",
+  "zh": "去找可可",
+  "ja": "ココを探す"
+ },
+ {
+  "ending": "Act02_Chapter02/Act02_Chapter02_Bad01",
+  "path": "Act02_Chapter02/Act02_Chapter02_Adv12",
+  "line": 94,
+  "kind": "choice",
+  "optionId": "Act02_Chapter02/Act02_Chapter02_Adv12:1045",
+  "zh": "以防万一调查内部",
+  "ja": "念のため中を調べることにした"
+ },
+ {
+  "ending": "Act02_Chapter02/Act02_Chapter02_Bad02",
+  "path": "Act02_Chapter02/Act02_Chapter02_Adv13",
+  "line": 81,
+  "kind": "choice",
+  "optionId": "Act02_Chapter02/Act02_Chapter02_Adv13:1041",
+  "zh": "想办法赶走了她",
+  "ja": "なんとか追い払うことにした"
+ },
+ {
+  "ending": "Act02_Chapter03/Act02_Chapter03_Bad01",
+  "path": "Act02_Chapter03/Act02_Chapter03_Adv06",
+  "line": 378,
+  "kind": "choice",
+  "optionId": "Act02_Chapter03/Act02_Chapter03_Adv06:1182",
+  "zh": "回答道：有兴趣",
+  "ja": "興味があると答えた"
+ },
+ {
+  "ending": "Act02_Chapter04/Act02_Chapter04_Bad01",
+  "path": "Act02_Chapter04/Act02_Chapter04_Adv02",
+  "line": 99,
+  "kind": "choice",
+  "optionId": "Act02_Chapter04/Act02_Chapter04_Adv02:1048",
+  "zh": "握住她的手",
+  "ja": "手を取る"
+ },
+ {
+  "ending": "Act02_Chapter04/Act02_Chapter04_Bad02",
+  "path": "Act02_Chapter04/Act02_Chapter04_Adv05",
+  "line": 130,
+  "kind": "choice",
+  "optionId": "Act02_Chapter04/Act02_Chapter04_Adv05:1057",
+  "zh": "跟在那个影子的后面",
+  "ja": "その影を追った"
+ },
+ {
+  "ending": "Act02_Chapter04/Act02_Chapter04_Bad03",
+  "path": "Act02_Chapter04/Act02_Chapter04_Adv08",
+  "line": 165,
+  "kind": "choice",
+  "optionId": "Act02_Chapter04/Act02_Chapter04_Adv08:1089",
+  "zh": "没有阻止雪莉",
+  "ja": "シェリーを止めなかった"
+ },
+ {
+  "ending": "Act02_Chapter04/Act02_Chapter04_Bad04",
+  "path": "Act02_Chapter04/Act02_Chapter04_Adv10",
+  "line": 262,
+  "kind": "choice",
+  "optionId": "Act02_Chapter04/Act02_Chapter04_Adv10:1130",
+  "zh": "杀死艾玛",
+  "ja": "エマを殺す"
+ },
+ {
+  "ending": "Act02_Chapter05/Act02_Chapter05_Bad01",
+  "path": "Act02_Chapter05/Act02_Chapter05_Adv02",
+  "line": 194,
+  "kind": "choice",
+  "optionId": "Act02_Chapter05/Act02_Chapter05_Adv02:1100",
+  "zh": "不举行魔女安息仪式",
+  "ja": "サバトの儀式を行わない"
+ },
+ {
+  "ending": "Common/CommonBad01",
+  "path": "Act01_Chapter01/Act01_Chapter01_Trial01",
+  "line": 26,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad02",
+  "path": "Act01_Chapter01/Act01_Chapter01_Trial06",
+  "line": 30,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad03",
+  "path": "Act01_Chapter02/Act01_Chapter02_Trial03",
+  "line": 34,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad04",
+  "path": "Act01_Chapter02/Act01_Chapter02_Trial01",
+  "line": 32,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad05",
+  "path": "Act01_Chapter03/Act01_Chapter03_Trial03",
+  "line": 34,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad06",
+  "path": "Act01_Chapter04/Act01_Chapter04_Trial01",
+  "line": 31,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad07",
+  "path": "Act02_Chapter01/Act02_Chapter01_Trial01",
+  "line": 31,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad08",
+  "path": "Act02_Chapter03/Act02_Chapter03_Trial04",
+  "line": 32,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad09",
+  "path": "Act02_Chapter03/Act02_Chapter03_Trial09",
+  "line": 32,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad10",
+  "path": "Act02_Chapter05/Act02_Chapter05_Trial01",
+  "line": 34,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad11",
+  "path": "Act02_Chapter05/Act02_Chapter05_Trial20",
+  "line": 67,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad12",
+  "path": "Act02_Chapter06/Act02_Chapter06_Trial01",
+  "line": 30,
+  "kind": "timeout"
+ },
+ {
+  "ending": "Common/CommonBad13",
+  "path": "Act02_Chapter06/Act02_Chapter06_Trial03",
+  "line": 33,
+  "kind": "timeout"
+ }
+]

@@ -61,10 +61,12 @@ async function run(){
   if(native){
     const tool=path.join(service,'install.mjs');
     const options={env,cwd:service,windowsHide:true,encoding:'utf8'};
-    execFileSync(process.execPath,[tool,'--host',host],options);
+    execFileSync(process.execPath,[tool,'--host',host,'--dry-run'],options);
     assert.equal(await fs.readFile(path.join(host,'config.yaml'),'utf8'),config);
-    execFileSync(process.execPath,[tool,'--host',host,'--apply'],options);
+    await assert.rejects(fs.lstat(path.join(host,'plugins','manosaba')),{code:'ENOENT'});
+    execFileSync(process.execPath,[tool,'--host',host],options);
     assert.equal(await fs.realpath(path.join(host,'plugins/manosaba')),await fs.realpath(service));
+    assert.equal((await read(path.join(user,'extensions','manosaba-stage','manifest.json'))).version,version);
     if(mode==='download'){
       const data=await read(path.join(service,'service-assets.json')),item=data.packages[0];
       const first=1024*1024;
@@ -150,7 +152,9 @@ async function run(){
       if(mode==='upload'){
         const [select]=await Promise.all([page.waitForEvent('filechooser'),action.click()]);
         await select.setFiles(media);
-        await panel.getByRole('button',{name:'确认导入'}).click();
+        const [first]=await Promise.all([page.waitForResponse(url+'/api/plugins/manosaba/media/file'),
+          panel.getByRole('button',{name:'确认导入'}).click()]);
+        assert.equal((await first.json()).received,4*1024*1024,'首块上传后的累计字节数');
       }else await action.click();
       await panel.getByText('资源已就绪',{exact:true}).waitFor({timeout:150000});
       await panel.screenshot({path:path.join(out,'ready.png')});
@@ -163,6 +167,12 @@ async function run(){
       const endpoint=url+'/api/plugins/manosaba/';
       const ready=await (await context.request.get(endpoint+'setup?check=1')).json();
       assert.equal(ready.ready,true);assert.equal(ready.count,4734);
+      // 两份舞台配置从程序目录取，拼音词库从资源库取。
+      for(const part of ['portrait-config','ending-hints','pinyin']){
+        const data=await context.request.get(endpoint+'resource/stage/js/manosaba-'+part+'.json');
+        assert.equal(data.status(),200,part);
+        assert.ok(Object.keys(await data.json()).length,part);
+      }
       const thumb=await context.request.get(endpoint+'resource/Characters/creatureema/0-1.png');
       assert.equal(thumb.status(),200);assert.equal(thumb.headers()['content-type'],'image/png');
       const gallery=await context.newPage();
