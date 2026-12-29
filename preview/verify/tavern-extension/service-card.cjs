@@ -95,8 +95,7 @@ async function run(){
     }
     browser=await chromium.launch({headless:true,...(process.env.MANOSABA_HEADLESS_SHELL?
       {executablePath:process.env.MANOSABA_HEADLESS_SHELL}:{channel:'chrome'})});
-    const context=await browser.newContext({viewport:native?{width:904,height:406}:{width:1050,height:630},acceptDownloads:true,serviceWorkers:'block'});
-    await context.route('**/*',route=>{
+    const observe=route=>{
       const req=route.request(),target=req.url();
       if(!target.startsWith(url+'/'))return route.abort();
       if(target.includes('/api/plugins/manosaba/setup?check=1'))checks++;
@@ -104,7 +103,13 @@ async function run(){
       if(target.includes('/api/plugins/manosaba/media/file'))chunks++;
       if(/\/api\/extensions\/(?:install|delete|update)|\/api\/plugins\/.+\/install/.test(target))writes++;
       return route.continue();
-    });
+    };
+    async function session(viewport) {
+      const fresh=await browser.newContext({viewport,acceptDownloads:true,serviceWorkers:'block'});
+      await fresh.route('**/*',observe);
+      return fresh;
+    }
+    const context=await session(native?{width:904,height:406}:{width:1050,height:630});
     page=await context.newPage();
     page.setDefaultTimeout(18000);
     page.on('pageerror',e=>console.log('page error:',e.message.slice(0,110)));
@@ -166,19 +171,58 @@ async function run(){
       assert.ok(await gallery.locator('figure img').first().evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
       assert.equal(await gallery.locator('figure').count(),14);
       await gallery.close();
-      const again=await context.newPage();
-      await again.setViewportSize({width:390,height:844});
-      await again.goto(url,{waitUntil:'domcontentloaded'});
-      await again.waitForFunction(()=>window.manosabaService&&SillyTavern.getContext().characters.some(c=>c.name==='魔裁百破'));
-      await again.evaluate(()=>{
-        const c=SillyTavern.getContext(),i=c.characters.findIndex(c=>c.name==='魔裁百破');
-        if(String(c.characterId)!==String(i)||!c.chat.length)void c.selectCharacterById(i,{switchMenu:false});
-      });
+      async function openFresh() {
+        const next=await session({width:390,height:844});
+        assert.equal((await next.cookies()).length,0);
+        const view=await next.newPage();
+        view.setDefaultTimeout(25000);
+        await view.goto(url,{waitUntil:'domcontentloaded'});
+        await view.waitForFunction(()=>window.manosabaService&&SillyTavern.getContext().characters.some(c=>c.name==='魔裁百破'));
+        await view.evaluate(()=>{
+          const c=SillyTavern.getContext(),i=c.characters.findIndex(c=>c.name==='魔裁百破');
+          if(String(c.characterId)!==String(i)||!c.chat.length)void c.selectCharacterById(i,{switchMenu:false});
+        });
+        return view;
+      }
+      const beforeChecks=checks;
+      const again=await openFresh();
+      page=again;
       await again.frameLocator('#manosaba-local-stage').frameLocator('#ma-stage').locator('#start:visible').waitFor({timeout:45000});
+      assert.ok(checks>beforeChecks);
       assert.equal(await again.locator('#manosaba-service-panel').count(),0);
       assert.equal(installs,1);assert.equal(served,mode==='download'?1:0);assert.equal(writes,0);
       assert.equal(chunks,mode==='upload'?Math.ceil(ready.bytes/(4*1024*1024)):0);
-      console.log(JSON.stringify({mode,checks,installs,served,chunks,files:ready.count,stVersion,both,secondBrowserReady:true}));
+      await again.screenshot({path:path.join(out,'fresh-session.png')});
+      console.log(JSON.stringify({mode,checks,installs,served,chunks,files:ready.count,stVersion,both,secondBrowserReady:true,emptyCookies:true}));
+      if(mode==='local'){
+        // Only disturb freshly extracted data in this test's private temporary library.
+        const asset=(await read(path.join(service,'service-assets.json'))).packages[0];
+        const dir=path.join(home,'library',version+'-720-'+asset.sha256.slice(0,12));
+        const missing=path.join(dir,'preview/js/manosaba-pinyin.json');
+        const keep=path.join(dir,'preview/voice-runtime/bundle-layout.json.gz');
+        const kept=await fs.stat(keep);
+        assert.equal(path.dirname(await fs.realpath(home)),await fs.realpath(tmp));
+        assert.ok((await fs.realpath(missing)).startsWith(await fs.realpath(home)+path.sep));
+        const expected=sha(await fs.readFile(missing));
+        await fs.rename(missing,path.join(home,'held-out.json'));
+        page=await openFresh();
+        const repair=page.locator('#manosaba-service-panel');
+        await repair.getByText('资源不完整',{exact:true}).waitFor();
+        const state=await (await context.request.get(endpoint+'setup')).json();
+        assert.equal(state.code,'incomplete_media');assert.equal(state.ready,false);
+        assert.equal((await context.request.get(endpoint+'status')).status(),503);
+        assert.equal(installs,1);
+        await repair.screenshot({path:path.join(out,'missing.png')});
+        await repair.getByRole('button',{name:actions.local}).click();
+        await repair.getByText('资源已就绪',{exact:true}).waitFor({timeout:150000});
+        await repair.screenshot({path:path.join(out,'repaired.png')});
+        assert.equal(sha(await fs.readFile(missing)),expected);
+        assert.equal((await fs.stat(keep)).mtimeMs,kept.mtimeMs);
+        assert.equal((await fs.stat(keep)).ino,kept.ino);
+        assert.equal(installs,2);assert.equal(writes,0);
+        assert.equal((await context.request.get(endpoint+'status')).status(),200);
+        console.log(JSON.stringify({missing:state.code,repaired:true,intactPeerPreserved:true,served,checks,writes}));
+      }
       return;
     }
     const button=panel.getByText('下载服务扩展',{exact:true}).first();

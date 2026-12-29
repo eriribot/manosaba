@@ -25,6 +25,7 @@
    git diff --cached --stat
    python -B tools/check-git-code.py
    node --test preview/verify/tavern-server/service-release.test.mjs preview/verify/tavern-server/media-transfer.test.mjs
+   node --experimental-vm-modules preview/verify/tavern-server/media-host-paths.mjs
 
 检查脚本只读取暂存树，拒绝额外文件、链接、二进制数据、超大文本和常见敏感内容。人工审查仍需确认新文件的内容及来源。不要强制添加被排除的文件。
 
@@ -45,3 +46,11 @@
 先用 ``tools/build_mobile_720.py`` 在 tmp 生成中间数据，再用 ``tools/resource-archive.py`` 转为纯数据 ZIP。核对输出的资源清单后同步代码中的 ``service-assets.json``，再构建程序和角色卡。不要用中间数据代替纯资源包。
 
 通过 ``tools/build_mobile_player.py --bundle 程序ZIP --card-dir 角色卡构建目录 --resources 纯资源ZIP`` 核对媒体、程序和两组 PNG 元数据。此步骤只将核对通过的 PNG 放到纯资源包旁。不要把用户配置、素材或成品添加到 Git。
+
+验收
+----
+
+* 路径测试模拟安卓、Linux 和 Windows。可在命令末尾传入已解压的程序根目录。安卓系统的存储权限、剩余空间和后台运行仍需在真机检查。
+* ``python -B preview/verify/tools/audit_mobile_media.py 精简版ZIP 纯资源ZIP`` 从成品重新拼出共享图块的表情，逐张比对摘要，核对音乐、音效及视频内音轨。使用 Python 3.11 及以上，并安装 imageio-ffmpeg。
+* ``preview/verify/tavern-extension/service-card.cjs`` 使用干净酒馆副本和临时账号。参数依次为酒馆发行目录、酒馆助手目录、角色卡 PNG、程序 ZIP、验收结果目录。需要 playwright-core、无头浏览器及配套的酒馆依赖。默认只检查卡内下载。
+* 测资源时，使用 ``MANOSABA_TEST_SERVICE`` 指定解压后的程序目录，``MANOSABA_TEST_MEDIA`` 指定原名纯资源 ZIP 的绝对路径。分别将 ``MANOSABA_TEST_MODE`` 设为 ``local``、``upload`` 或 ``download`` 后执行脚本。三条路径均验证新会话复用资源。第一条还会在临时目录模拟缺件并重新导入。第三条用回环服务器验证重定向和断点续传，不依赖外部下载站。

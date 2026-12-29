@@ -8,6 +8,7 @@
 !/preview/verify/
 !/preview/verify/tavern-extension/
 !/preview/verify/tavern-server/
+!/preview/verify/tools/
 !/preview/voice-runtime/
 !/preview/voice-runtime/fsb5/
 !/resource/
@@ -29,6 +30,8 @@
 !/tools/resource-archive.py
 !/resource/rolecard/tavern-extension/service-panel.mjs
 !/preview/verify/tavern-server/media-transfer.test.mjs
+!/preview/verify/tavern-server/media-host-paths.mjs
+!/preview/verify/tools/audit_mobile_media.py
 !/tools/build_compact_mobile.py
 !/tools/build_mobile_720.py
 !/tools/build_mobile_player.py
