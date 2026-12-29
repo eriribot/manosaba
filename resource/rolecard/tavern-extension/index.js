@@ -8,6 +8,7 @@ import { bindChatKeypad } from './manosaba-keypad.js';
 import { arrangeFloor, directorProfiles, floorBaseline, floorTranscript, selectDirector, visibleWriterContext, writerLore } from './director.mjs';
 import {writerScene,dedupeExchanges,projectSetting} from './director-lore.mjs';
 import {requestScene} from './director-writer.mjs';
+import {createServicePanel} from './service-panel.mjs';
 import {directorRequest,manualDirector} from './manosaba-director-client.js';
 import {handbookSwitches} from './manosaba-handbook.js';
 import {characters, chat as messages, this_chid as characterId, closeCurrentChat, deleteLastMessage, deleteMessage, getFirstDisplayedMessageId,
@@ -105,6 +106,10 @@ function startLocalRenderer() {
     const {avatar,chat:chatId} = characters[characterId];
     return avatar && chatId ? { avatar, chatId } : null;
   }
+  const service = createServicePanel(window,()=>room() &&
+    characters[characterId]?.data?.extensions?.tavern_helper?.scripts?.find(s=>s.data?.format==='manosaba-service/2'),
+    ()=>SillyTavern.getContext().getRequestHeaders());
+  window.manosabaService=service;
   const chat = document.getElementById('chat');
   const sameRoom = (a,b) => Boolean(a && b && a.avatar===b.avatar && a.chatId===b.chatId);
   let lastCharacter, lastGroup, lastChat, entering = false;
@@ -128,13 +133,17 @@ function startLocalRenderer() {
         for (const row of chat.children) row.setAttribute('data-manosaba-departing','');
       }
       release();
+      service.dispose();
     }
     chat.toggleAttribute('data-manosaba-stage',Boolean(scope || entering));
     return scope;
   }
   function mountOpening(settled = false) {
     const scope = scopeChat(settled);
-    if (scope && !mounted) attachStage(chat,scope);
+    if (scope && !mounted) {
+      attachStage(chat,scope);
+      service.enter();
+    }
   }
   // The native /go path yields after changing these live bindings, without a DOM mutation or event.
   // In steady state this only compares three values; there are no layout reads or DOM writes.

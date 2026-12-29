@@ -24,6 +24,11 @@
 !/index.mjs
 !/service-assets.json
 !/service-media.mjs
+!/service-transfer.mjs
+!/tools/media-gallery.html
+!/tools/resource-archive.py
+!/resource/rolecard/tavern-extension/service-panel.mjs
+!/preview/verify/tavern-server/media-transfer.test.mjs
 !/tools/build_compact_mobile.py
 !/tools/build_mobile_720.py
 !/tools/build_mobile_player.py

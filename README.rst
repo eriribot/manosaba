@@ -9,7 +9,8 @@
 --------
 
 * ``index.mjs`` 是独立的 SillyTavern 服务入口。缺少素材时在登录后的 ``/api/plugins/manosaba/setup`` 报告缺项，游戏接口不会假装就绪。
-* ``install.mjs`` 校验离线资源包。只有服主显式使用 ``--apply`` 才会安装，不终止酒馆或其他进程。
+* ``install.mjs`` 负责首次挂载。只有服主显式使用 ``--apply`` 才会安装，不终止酒馆或其他进程。
+* ``service-media.mjs`` 与 ``service-transfer.mjs`` 在主机独立目录检查、下载、导入和核对资源。管理接口只接受锁定的资源版本，不接受浏览器指定的下载 URL、路径或命令。
 * ``resource/rolecard/tavern-server`` 提供楼层编译、SQLite、审判与演出接口。``resource/rolecard/tavern-extension`` 是浏览器端扩展的源码，安装时生成完整文件集。
 * ``resource/rolecard/service-download.js`` 是酒馆助手的卡内按钮。下载由用户点击触发。脚本不请求 GitHub 令牌，不执行系统命令。
 * ``tools/package-service.py`` 从受审查的 Git 树生成程序 ZIP。``resource/rolecard/build-service-card.mjs`` 需要另备本地卡片源和匹配的 PNG 解析器。图片、音视频和原始剧本不会随代码同步。
@@ -23,7 +24,7 @@
 
    git diff --cached --stat
    python -B tools/check-git-code.py
-   node --test preview/verify/tavern-server/service-release.test.mjs
+   node --test preview/verify/tavern-server/service-release.test.mjs preview/verify/tavern-server/media-transfer.test.mjs
 
 检查脚本只读取暂存树，拒绝额外文件、链接、二进制数据、超大文本和常见敏感内容。人工审查仍需确认新文件的内容及来源。不要强制添加被排除的文件。
 
@@ -37,3 +38,10 @@
    python -B tools/package-service.py --ref HEAD --out output/node
 
 生成素材包还需要开发者本机已有的原包、索引和打包依赖。程序包不包含这些素材，也不授予任何素材再发布许可。
+
+资源与程序分开
+--------------
+
+先用 ``tools/build_mobile_720.py`` 在 tmp 生成中间数据，再用 ``tools/resource-archive.py`` 转为纯数据 ZIP。核对输出的资源清单后同步代码中的 ``service-assets.json``，再构建程序和角色卡。不要用中间数据代替纯资源包。
+
+通过 ``tools/build_mobile_player.py --bundle 程序ZIP --card-dir 角色卡构建目录 --resources 纯资源ZIP`` 核对媒体、程序和两组 PNG 元数据。此步骤只将核对通过的 PNG 放到纯资源包旁。不要把用户配置、素材或成品添加到 Git。

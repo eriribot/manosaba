@@ -16,10 +16,10 @@ async function isFile(file) {
   }
 }
 
-export function createVoiceServer(root) {
-  const indexPath = path.join(root,'resource','Audio','Voice','bundled-index.json');
+export function createVoiceServer(root, mediaRoot = root) {
+  const indexPath = path.join(mediaRoot,'resource','Audio','Voice','bundled-index.json');
   const script = path.join(root,'tools','manosaba_voice.py');
-  const readBundle = createBundleReader(root);
+  const readBundle = createBundleReader(root, mediaRoot);
   const cache = new Map(), running = new Map();
   let index, worker, serial = 0, cacheSize = 0;
 

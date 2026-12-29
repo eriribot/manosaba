@@ -11,6 +11,7 @@ const target = join(root, 'manosaba-stage');
 const manifest = await readFile(new URL('./tavern-extension/manifest.json', import.meta.url), 'utf8');
 const html = await readFile(new URL('./stage-card.html', import.meta.url), 'utf8');
 const files = {
+  'service-panel.mjs': await readFile(new URL('./tavern-extension/service-panel.mjs', import.meta.url), 'utf8'),
   'stage.css': await readFile(new URL('./tavern-extension/stage.css', import.meta.url), 'utf8'),
   'index.js': await readFile(new URL('./tavern-extension/index.js', import.meta.url), 'utf8'),
   'manosaba-viewport.js': await readFile(new URL('../../preview/js/manosaba-viewport.js', import.meta.url), 'utf8'),

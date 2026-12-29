@@ -15,7 +15,7 @@ from build_compact_mobile import TARGET, ROOT, VERSION, digest, write_entry
 from mobile_webp_overlay import check_release_members
 
 CACHE = ROOT / "tmp" / f"compact-{VERSION}" / "mobile720"
-OUT = ROOT / "output" / "mobile" / (VERSION + "-手机小包")
+OUT = CACHE / "intermediate"
 DATA = OUT / f"manosaba-data-v{VERSION}-720.zip"
 MOVIES = ("resource/Movies/Act01_Opening.mp4", "resource/Movies/Act02_Opening.mp4")
 EXTRA = {"preview/voice-runtime/bundle-layout.json.gz", "preview/voice-runtime/fsb5/fmod_vorbis_setup_packets.bin",

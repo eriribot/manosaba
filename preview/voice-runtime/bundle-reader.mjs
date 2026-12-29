@@ -51,7 +51,7 @@ async function readAt(file, position, size) {
   return result;
 }
 
-export function createBundleReader(root) {
+export function createBundleReader(root, mediaRoot = root) {
   const directories = [
     process.env.MANOSABA_VOICE_DIR && path.resolve(root,process.env.MANOSABA_VOICE_DIR),
     path.join(root,'manosaba-voices'),
@@ -60,7 +60,7 @@ export function createBundleReader(root) {
   const verified = new Map();
   let catalog, setups;
   async function tables() {
-    return catalog ||= readFile(new URL('./bundle-layout.json.gz',import.meta.url))
+    return catalog ||= readFile(path.join(mediaRoot,'preview/voice-runtime/bundle-layout.json.gz'))
       .then(promisify(gunzip)).then(bytes => {
         const {version,banks} = JSON.parse(bytes);
         if (version !== 1) throw new Error('Unsupported voice seek table');
@@ -114,7 +114,7 @@ export function createBundleReader(root) {
         }
         const fsb = parseFsb5(Buffer.concat(parts));
         if (fsb.header.mode !== SOUND_FORMAT.VORBIS || fsb.samples.length !== 1) throw new Error('Unsupported voice clip');
-        setups ||= readFile(new URL('./fsb5/fmod_vorbis_setup_packets.bin',import.meta.url))
+        setups ||= readFile(path.join(mediaRoot,'preview/voice-runtime/fsb5/fmod_vorbis_setup_packets.bin'))
           .then(loadFmodVorbisSetupPackets).catch(error => {setups=null;throw error;});
         const ogg = decodeFmodVorbisSample(fsb.samples[0],await setups);
         return Buffer.from(await ogg.arrayBuffer());

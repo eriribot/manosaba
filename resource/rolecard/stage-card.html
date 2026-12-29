@@ -327,6 +327,7 @@
     <button id="ma-history" type="button" aria-haspopup="dialog" aria-controls="ma-ledger" hidden>楼层记录</button>
     <button id="ma-retry-director" type="button" title="只补本楼表情，成功后从第一句重播" hidden>重试副导演</button>
     <button id="ma-retry" type="button" hidden>重新连接</button>
+    <button id="ma-resources" type="button" hidden>安装与资源</button>
     <output id="ma-status" role="status" aria-live="polite">正在连接当前聊天的服务器存档…</output>
   </div>
 </section>
@@ -336,6 +337,8 @@
   const take = document.querySelector('#ma-take');
   const expand = document.querySelector('#ma-expand');
   const retry = document.querySelector('#ma-retry');
+  const resources = document.querySelector('#ma-resources');
+  resources.onclick=()=>window.parent.manosabaService?.open();
   const status = document.querySelector('#ma-status');
   const shell = document.querySelector('.ma-card');
   const waitOverlay = document.querySelector('#ma-wait');
@@ -1002,15 +1005,18 @@
         return;
       }
       if (response.status === 404) {
+        resources.hidden=!window.parent.manosabaService;
         retryConnection('尚未连接舞台服务。自建酒馆可用卡内「下载服务扩展」或完整包安装，连接他人酒馆请联系服主。这里会继续重连。',5000);
         return;
       }
       if (response.status === 503 && (await response.clone().json().catch(() => null))?.plugin === 'manosaba') {
+        resources.hidden=!window.parent.manosabaService;
         retryConnection('已找到魔裁服务，资源尚未就绪。请服主在程序目录核对配套资源，安装后重启酒馆。',10000);
         return;
       }
       if (!response.ok) throw new Error('HTTP '+response.status);
       const service = await response.json().catch(() => null);
+      resources.hidden=true;
       if (service?.version !== 1 || service.storage !== 'chat') {
         retryConnection('酒馆返回了不兼容的舞台接口。请核对资源包版本，更新后会自动重连。',15000);
         return;

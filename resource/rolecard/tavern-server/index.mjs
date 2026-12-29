@@ -79,7 +79,7 @@ function assetPath(parts) {
     /^js\/manosaba-[a-z0-9-]+\.(?:js|json)$/.test(rest) || (rest.startsWith('assets/') && media.test(rest)))) {
     return ['preview', rest];
   }
-  if (!rest && (catalogs.has(first) || first === 'gallery.html')) return ['resource', first];
+  if (!rest && (catalogs.has(first) || first === 'gallery.html' || first === 'gallery-data.json')) return ['resource', first];
   if (first === 'Custom' && /^Characters\/[a-z]+\/YandereCover\.png$/.test(rest)) return ['resource/Custom', rest];
   if (assetRoots.has(first) && (media.test(rest) ||
     (indexedAssets.has(first) && rest.endsWith('.json')) ||
@@ -122,9 +122,10 @@ function wrap(action) {
   };
 }
 
-export async function init(router, {servePortrait, resolveImage} = {}) {
+export async function init(router, {servePortrait, resolveImage, mediaRoot, gallery} = {}) {
   const root = await realpath(gameRoot);
-  voice = createVoiceServer(root);
+  const assets = mediaRoot ? await realpath(mediaRoot) : root;
+  voice = createVoiceServer(root, assets);
   const revision = await installedRevision(root);
   router.get('/status', wrap((_req, res) => res.set({'Cache-Control':'no-store','X-Manosaba-Voice-Version':voiceRuntimeVersion,'X-Manosaba-Revision':revision}).json({version:1,storage:'chat',nodes:1,aiFloors:1})));
   function post(route, handler) {
@@ -151,8 +152,13 @@ export async function init(router, {servePortrait, resolveImage} = {}) {
       await voice(req, res, resource);
       return;
     }
-    if (servePortrait && await servePortrait(req, res, root, resource)) return;
-    const full = await resourceFile(root, directory, file, resolveImage);
+    if (servePortrait && await servePortrait(req, res, assets, resource)) return;
+    if (gallery && resource === '/resource/gallery.html') {
+      res.set('Cache-Control','no-cache').type('html').send(gallery);
+      return;
+    }
+    const code = directory === 'preview' && !file.startsWith('assets/') && file !== 'js/manosaba-pinyin.json';
+    const full = await resourceFile(code ? root : assets, directory, file, resolveImage);
     const ext = path.extname(file).toLowerCase();
     if (['.html','.css','.js','.json','.txt','.nani'].includes(ext)) {
       const isDataFile = (ext === '.json' || ext === '.txt' || ext === '.nani') && directory !== 'preview';

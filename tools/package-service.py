@@ -11,6 +11,7 @@ audit = importlib.util.module_from_spec(guard)
 guard.loader.exec_module(audit)
 ROOT = audit.ROOT
 INCLUDE = {"INSTALL.md", "index.mjs", "install.mjs", "service-media.mjs", "service-assets.json",
+           "service-transfer.mjs", "tools/media-gallery.html",
            "tools/compact-portraits.mjs", "tools/mobile_webp_runtime.mjs", "tools/game_source.py",
            "tools/manosaba_voice.py", "preview/voice-server.mjs", "preview/manosaba.html",
            "resource/rolecard/install-extension.mjs", "resource/rolecard/install-server.mjs", "resource/rolecard/stage-card.html"}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>素材索引 · 魔裁百破</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#151217;color:#e9dfd5;font:16px/1.5 system-ui}
+body{margin:0}header{position:sticky;top:0;background:#1d191ef7;padding:12px 4vw;border-bottom:1px solid #594343;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+main{margin:22px 4vw}input,select{font:inherit;border-radius:6px;border:1px solid #65565d;padding:7px 10px;min-width:0}
+input{flex:1}a{color:#f5d8b4}h2{font-size:16px;border-bottom:1px solid #5e4946;padding:8px 0}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(150px,43vw),1fr))}
+figure{margin:0;min-width:0;background:#272229;border-radius:8px;overflow:hidden}
+img{width:100%;height:175px;object-fit:contain;background:#211d22}figcaption{font-size:13px;padding:7px;overflow-wrap:anywhere}
+small{display:block;color:#baa8ac}output{font-size:13px}
+</style>
+<header><strong>素材索引</strong><a id="back">返回标题</a>
+<input type="search" id="q" aria-label="搜索素材" placeholder="搜索角色或素材">
+<select aria-label="素材类型" id="kind"><option value="art">成图和演出素材</option><option value="portrait">完整角色立绘</option><option value="part">角色分层部件</option><option value="atlas">原始图集</option></select><output></output></header>
+<main></main>
+<script>
+'use strict';
+const base=new URL('./',location.href), params=new URLSearchParams(location.search);
+const back=document.querySelector('#back'),q=document.querySelector('#q'),kind=document.querySelector('#kind');
+const home=new URL('stage/manosaba.html',base);
+home.searchParams.set('title','1');
+if(params.get('embed')==='tavern'){
+  for(const key of ['embed','avatar','chatId'])home.searchParams.set(key,params.get(key)||'');
+  home.searchParams.set('play','1');
+}
+back.href=home.href;
+let data=[];
+q.value=params.get('q')||'';
+if([...kind.options].some(o=>o.value===params.get('kind')))kind.value=params.get('kind');
+function link(raw){
+  const file=new URL(raw,base);
+  if(file.origin!==base.origin || !file.pathname.startsWith(base.pathname))throw Error('图片路径无效');
+  return file.href;
+}
+function show(){
+  const root=document.querySelector('main'),groups=new Map();
+  root.replaceChildren();
+  const words=q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  let count=0;
+  for(const [group,name,mode,href,src,label,size] of data){
+    if(!(kind.value===mode || kind.value==='art' && mode==='portrait') || !words.every(w=>name.includes(w)))continue;
+    if(!groups.has(group)){
+      const title=document.createElement('h2'),grid=document.createElement('div');
+      title.textContent=group;grid.className='grid';root.append(title,grid);groups.set(group,grid);
+    }
+    const figure=document.createElement('figure'),a=document.createElement('a'),img=document.createElement('img');
+    const caption=document.createElement('figcaption'),wh=document.createElement('small');
+    a.href=link(href);a.target='_blank';a.rel='noopener';img.loading='lazy';img.alt=label;img.src=link(src);
+    caption.textContent=label;wh.textContent=size;
+    if(a.href===img.src)img.onload=()=>{wh.textContent=img.naturalWidth+'×'+img.naturalHeight;};
+    caption.append(wh);a.append(img);figure.append(a,caption);
+    groups.get(group).append(figure);count++;
+  }
+  document.querySelector('output').textContent=count+' 项';
+}
+q.addEventListener('input',show);kind.addEventListener('change',show);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')back.click();});
+fetch('gallery-data.json').then(r=>r.json()).then(rows=>{data=rows;show();})
+  .catch(()=>{document.querySelector('output').textContent='素材索引加载失败，请检查资源。';});
+</script>
+</html>

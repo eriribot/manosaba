@@ -1,7 +1,8 @@
 // Isolated real-helper acceptance. Pass a clean ST distribution, helper source,
 // original PNG, expected Node ZIP, and a fresh local report directory.
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
-const {once}=require('node:events'),{spawn}=require('node:child_process'),net=require('node:net');
+const {once}=require('node:events'),{spawn,execFileSync}=require('node:child_process'),net=require('node:net');
+const http=require('node:http'),{createReadStream}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const {createHash}=require('node:crypto');
@@ -9,6 +10,11 @@ const sha=buf=>createHash('sha256').update(buf).digest('hex');
 const [st,helper,card,archive,out]=process.argv.slice(2).map(v=>path.resolve(v));
 const read=async f=>JSON.parse(await fs.readFile(f,'utf8'));
 const root=path.resolve(__dirname,'../../..');
+const mode=process.env.MANOSABA_TEST_MODE||'card';
+const native=mode!=='card';
+const both=native && process.env.MANOSABA_TEST_BOTH==='1';
+const service=path.resolve(process.env.MANOSABA_TEST_SERVICE||path.join(path.dirname(archive),'service'));
+const media=process.env.MANOSABA_TEST_MEDIA;
 async function run(){
   const tmp=path.join(root,'tmp');
   await fs.mkdir(tmp,{recursive:true});
@@ -25,7 +31,7 @@ async function run(){
     await copy(path.join(st,name),path.join(host,name));
   }
   const th=path.join(host,'public/scripts/extensions/third-party/JS-Slash-Runner');
-  for(const n of ['manifest.json','dist','lib','i18n'])await copy(path.join(helper,n),path.join(th,n));
+  if(!native||both)for(const n of ['manifest.json','dist','lib','i18n'])await copy(path.join(helper,n),path.join(th,n));
   await fs.symlink(path.join(st,'node_modules'),path.join(host,'node_modules'),process.platform==='win32'?'junction':'dir');
   const config=['listen: false','protocol: {ipv4: true, ipv6: false}','browserLaunch: {enabled: false}',
     'enableServerPlugins: false','enableServerPluginsAutoUpdate: false','enableUserAccounts: false',
@@ -36,6 +42,9 @@ async function run(){
   settings.firstRun=false;
   settings.power_user.world_import_dialog=false;
   settings.accountStorage={...settings.accountStorage,'AlertRegex_魔裁百破.png':'true'};
+  if(both)settings.extension_settings={...settings.extension_settings,tavern_helper:{
+    script:{enabled:{characters:['魔裁百破.png']},popuped:{characters:['魔裁百破.png']}}
+  }};
   await fs.writeFile(path.join(user,'settings.json'),JSON.stringify(settings));
   await fs.copyFile(path.join(host,'default/content/user-default.png'),path.join(user,'User Avatars/user-default.png'));
   await fs.copyFile(card,path.join(user,'characters','魔裁百破.png'));
@@ -45,8 +54,37 @@ async function run(){
   await new Promise(resolve=>netServer.close(resolve));
   const url='http://127.0.0.1:'+port;
   let browser,page,tail='',count=0,writes=0;
+  const env={...process.env,MANOSABA_MEDIA_HOME:path.join(home,'library'),
+    MANOSABA_DOWNLOAD_DIR:mode==='local'?path.dirname(media):home};
+  delete env.MANOSABA_MEDIA_URL;
+  let source,served=0,checks=0,installs=0,chunks=0;
+  if(native){
+    const tool=path.join(service,'install.mjs');
+    const options={env,cwd:service,windowsHide:true,encoding:'utf8'};
+    execFileSync(process.execPath,[tool,'--host',host],options);
+    assert.equal(await fs.readFile(path.join(host,'config.yaml'),'utf8'),config);
+    execFileSync(process.execPath,[tool,'--host',host,'--apply'],options);
+    assert.equal(await fs.realpath(path.join(host,'plugins/manosaba')),await fs.realpath(service));
+    if(mode==='download'){
+      const data=await read(path.join(service,'service-assets.json')),item=data.packages[0];
+      const first=1024*1024;
+      await fs.mkdir(env.MANOSABA_MEDIA_HOME,{recursive:true});
+      const buf=Buffer.alloc(first),file=await fs.open(media);
+      try{await file.read(buf,0,first,0);}finally{await file.close();}
+      await fs.writeFile(path.join(env.MANOSABA_MEDIA_HOME,'.'+item.sha256+'.part'),buf);
+      source=http.createServer((req,res)=>{
+        if(req.url==='/pack'){res.writeHead(302,{location:'/media.zip'});res.end();return;}
+        if(req.url!=='/media.zip'||req.headers.range!=='bytes='+first+'-'){res.writeHead(416);res.end();return;}
+        served++;
+        res.writeHead(206,{'content-length':item.bytes-first,'content-range':'bytes '+first+'-'+(item.bytes-1)+'/'+item.bytes});
+        createReadStream(media,{start:first}).pipe(res);
+      }).listen(0,'127.0.0.1');
+      await once(source,'listening');
+      env.MANOSABA_MEDIA_URL='http://127.0.0.1:'+source.address().port+'/pack';
+    }
+  }
   const server=spawn(process.execPath,['--preserve-symlinks','server.js','--port',String(port),
-    '--dataRoot','./data','--configPath','./config.yaml'],{cwd:host,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    '--dataRoot','./data','--configPath','./config.yaml'],{cwd:host,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
   for(const stream of [server.stdout,server.stderr])stream.on('data',buf=>{tail=(tail+buf.toString()).slice(-700);});
   try{
     const until=Date.now()+60000;
@@ -57,10 +95,13 @@ async function run(){
     }
     browser=await chromium.launch({headless:true,...(process.env.MANOSABA_HEADLESS_SHELL?
       {executablePath:process.env.MANOSABA_HEADLESS_SHELL}:{channel:'chrome'})});
-    const context=await browser.newContext({viewport:{width:1050,height:630},acceptDownloads:true,serviceWorkers:'block'});
+    const context=await browser.newContext({viewport:native?{width:904,height:406}:{width:1050,height:630},acceptDownloads:true,serviceWorkers:'block'});
     await context.route('**/*',route=>{
       const req=route.request(),target=req.url();
       if(!target.startsWith(url+'/'))return route.abort();
+      if(target.includes('/api/plugins/manosaba/setup?check=1'))checks++;
+      if(target.includes('/api/plugins/manosaba/media/start'))installs++;
+      if(target.includes('/api/plugins/manosaba/media/file'))chunks++;
       if(/\/api\/extensions\/(?:install|delete|update)|\/api\/plugins\/.+\/install/.test(target))writes++;
       return route.continue();
     });
@@ -88,7 +129,59 @@ async function run(){
     console.log(result);
     assert.equal(result.version,version);
     assert.equal(result.book,102);
-    const button=page.getByText('下载服务扩展',{exact:true}).first();
+    const panel=page.locator('#manosaba-service-panel');
+    if(native){
+      const actions={local:'导入下载目录里的包',download:'下载并安装资源',upload:'选择资源 ZIP'};
+      const action=panel.getByRole('button',{name:actions[mode]});
+      await action.waitFor();
+      if(both)await page.waitForFunction(()=>typeof window.TavernHelper!=='undefined' &&
+        [...document.querySelectorAll('iframe')].some(el=>el.id.includes('51bd6abb')||el.name.includes('51bd6abb')),{},{timeout:9000});
+      assert.equal(await panel.count(),1);
+      assert.equal(count,0);assert.equal(installs,0);assert.ok(checks>0);
+      const status=await (await context.request.get(url+'/api/plugins/manosaba/setup')).json();
+      assert.equal(status.ready,false);assert.equal(status.manager,true);
+      assert.equal((await context.request.get(url+'/api/plugins/manosaba/status')).status(),503);
+      await panel.screenshot({path:path.join(out,'pending.png')});
+      if(mode==='upload'){
+        const [select]=await Promise.all([page.waitForEvent('filechooser'),action.click()]);
+        await select.setFiles(media);
+        await panel.getByRole('button',{name:'确认导入'}).click();
+      }else await action.click();
+      await panel.getByText('资源已就绪',{exact:true}).waitFor({timeout:150000});
+      await panel.screenshot({path:path.join(out,'ready.png')});
+      await panel.getByRole('button',{name:'返回游戏'}).click();
+      const stage=page.frameLocator('#manosaba-local-stage').frameLocator('#ma-stage');
+      await stage.locator('#start:visible').waitFor({timeout:45000});
+      await page.screenshot({path:path.join(out,'title.png')});
+      assert.ok(execFileSync(process.execPath,[path.join(service,'install.mjs'),'--verify'],
+        {cwd:service,env,windowsHide:true,encoding:'utf8'}).includes('4734'));
+      const endpoint=url+'/api/plugins/manosaba/';
+      const ready=await (await context.request.get(endpoint+'setup?check=1')).json();
+      assert.equal(ready.ready,true);assert.equal(ready.count,4734);
+      const thumb=await context.request.get(endpoint+'resource/Characters/creatureema/0-1.png');
+      assert.equal(thumb.status(),200);assert.equal(thumb.headers()['content-type'],'image/png');
+      const gallery=await context.newPage();
+      await gallery.goto(endpoint+'resource/gallery.html?kind=portrait&q=creatureema');
+      await gallery.locator('figure img').first().waitFor();
+      assert.ok(await gallery.locator('figure img').first().evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+      assert.equal(await gallery.locator('figure').count(),14);
+      await gallery.close();
+      const again=await context.newPage();
+      await again.setViewportSize({width:390,height:844});
+      await again.goto(url,{waitUntil:'domcontentloaded'});
+      await again.waitForFunction(()=>window.manosabaService&&SillyTavern.getContext().characters.some(c=>c.name==='魔裁百破'));
+      await again.evaluate(()=>{
+        const c=SillyTavern.getContext(),i=c.characters.findIndex(c=>c.name==='魔裁百破');
+        if(String(c.characterId)!==String(i)||!c.chat.length)void c.selectCharacterById(i,{switchMenu:false});
+      });
+      await again.frameLocator('#manosaba-local-stage').frameLocator('#ma-stage').locator('#start:visible').waitFor({timeout:45000});
+      assert.equal(await again.locator('#manosaba-service-panel').count(),0);
+      assert.equal(installs,1);assert.equal(served,mode==='download'?1:0);assert.equal(writes,0);
+      assert.equal(chunks,mode==='upload'?Math.ceil(ready.bytes/(4*1024*1024)):0);
+      console.log(JSON.stringify({mode,checks,installs,served,chunks,files:ready.count,stVersion,both,secondBrowserReady:true}));
+      return;
+    }
+    const button=panel.getByText('下载服务扩展',{exact:true}).first();
     const end=Date.now()+26000;
     while(!await button.isVisible() && Date.now()<end){
       const confirm=page.getByText(/^(确认|確認|Confirm|是|Yes|OK)$/i).filter({visible:true}).first();
@@ -110,9 +203,9 @@ async function run(){
     assert.equal(count,1);
     assert.equal(writes,0);
     assert.equal(await fs.readFile(path.join(host,'config.yaml'),'utf8').then(s=>/^enableServerPlugins: false$/m.test(s)),true);
-    await page.locator('dialog[aria-label="魔裁服务扩展"]').screenshot({path:path.join(out,'dialog.png')});
-    await page.getByRole('button',{name:'关闭',exact:true}).filter({visible:true}).last().click();
-    assert.equal(await page.locator('dialog[aria-label="魔裁服务扩展"]').count(),0);
+    await panel.screenshot({path:path.join(out,'dialog.png')});
+    await panel.getByRole('button',{name:'关闭',exact:true}).click();
+    assert.equal(await panel.count(),0);
     console.log(JSON.stringify({stVersion,helperVersion,count,bytes:zip.length,sha256:sha(zip),writes}));
   }catch(e){
     console.error(tail);
@@ -125,9 +218,14 @@ async function run(){
     throw e;
   }finally{
     await browser?.close();
+    source?.close();
     if(server.exitCode===null){const end=once(server,'exit');server.kill();await end;}
     assert.equal(path.dirname(await fs.realpath(home)),await fs.realpath(tmp));
     const link=path.join(host,'node_modules');
+    if(native){
+      const plugin=path.join(host,'plugins','manosaba');
+      if((await fs.lstat(plugin)).isSymbolicLink())await fs.unlink(plugin);
+    }
     if((await fs.lstat(link)).isSymbolicLink())await fs.unlink(link);
     await fs.rm(home,{recursive:true,maxRetries:3});
   }

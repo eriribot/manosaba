@@ -230,8 +230,7 @@ def overlays(base, packed, sheets):
     info["edition"] = "compact"
     info["shared_png"] = {"frames": len(packed), "sheets": len(sheets), "version": 1}
     server = base.read(SERVER)
-    anchor = ("    const full = await resourceFile(root, directory, file, resolveImage);"
-              if b"file, resolveImage);" in server else "    const full = await resourceFile(root, directory, file);")
+    anchor = next(line for line in server.decode().splitlines() if line.startswith("    const full = await resourceFile("))
     return {
         "resource-pack.json": (json.dumps(info, indent=2) + "\n").encode(),
         "打开与安装.md": compact_guide(base.read("打开与安装.md")),

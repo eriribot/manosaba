@@ -17,6 +17,12 @@ async function optionalStat(file) {
 
 async function readSheet(file, size) {
   const buf = await readFile(file);
+  if(file.endsWith('.msbp')) {
+    if (buf.length !== size || buf.length < 12 || buf.toString('ascii',0,8)!=='MSBP001\n') throw Error('Invalid portrait data');
+    const end=12+buf.readUInt32LE(8);
+    if(end>1024*1024 || end>=size) throw Error('Invalid portrait index');
+    return {frames:JSON.parse(buf.toString('utf8',12,end)),data:buf.subarray(end),binary:true};
+  }
   const a = buf.indexOf(framesTag);
   const b = buf.indexOf('</script>', a);
   const c = buf.indexOf(partsTag, b);
@@ -28,7 +34,7 @@ async function readSheet(file, size) {
   return {frames, data:buf.subarray(c + partsTag.length, d)};
 }
 
-function assemble(data, frame) {
+function assemble(data, frame, binary) {
   if (!Array.isArray(frame.chunks) || frame.chunks.length > 1024) throw Error('Invalid portrait frame');
   let bytes = 0;
   const parts = frame.chunks.map(([offset, size]) => {
@@ -36,7 +42,7 @@ function assemble(data, frame) {
         offset < 0 || size < 1 || offset + size > data.length || (bytes += size) > limit) {
       throw Error('Invalid portrait slice');
     }
-    return Buffer.from(data.toString('ascii', offset, offset + size), 'base64');
+    return binary ? data.subarray(offset, offset+size) : Buffer.from(data.toString('ascii', offset, offset + size), 'base64');
   });
   const png = Buffer.concat(parts);
   if (png.length !== frame.size || createHash('sha256').update(png).digest('hex') !== frame.sha256) {
@@ -52,7 +58,8 @@ export async function serveCompactPortrait(req, res, root, url) {
   const dir = path.join(root, 'resource', 'Characters', folder);
   const png = path.join(dir, id + '.png');
   if (await optionalStat(png) || await optionalStat(png + '.webp')) return false;
-  const file = path.join(dir, 'portraits.html');
+  const binaryFile=path.join(dir,'portraits.msbp');
+  const file = await optionalStat(binaryFile) ? binaryFile : path.join(dir, 'portraits.html');
   const info = await optionalStat(file);
   if (!info || !info.isFile() || info.size > limit || await realpath(file) !== file) return false;
   if (!cached || cached.file !== file || cached.size !== info.size || cached.time !== info.mtimeMs) {
@@ -60,10 +67,10 @@ export async function serveCompactPortrait(req, res, root, url) {
     cached = {file, size:info.size, time:info.mtimeMs, loaded};
     loaded.catch(() => { if (cached?.loaded === loaded) cached = undefined; });
   }
-  const {frames, data} = await cached.loaded;
+  const {frames, data, binary} = await cached.loaded;
   if (!Object.hasOwn(frames, id)) return false;
   const frame = frames[id];
-  const bytes = assemble(data, frame);
+  const bytes = assemble(data, frame, binary);
   const tag = '"' + frame.sha256 + '"';
   const headers = {'Content-Type':'image/png', ETag:tag, 'Cache-Control':'private, no-cache',
                    'Accept-Ranges':'bytes', 'X-Content-Type-Options':'nosniff'};

@@ -1,14 +1,26 @@
 // The path is chosen by the host administrator at the command line. No web
-// endpoint accepts paths, URLs, shell commands, Git credentials or archive bytes.
+// endpoint accepts paths, URLs, shell commands or Git credentials.
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {lstat, readFile, realpath} from 'node:fs/promises';
+import {lstat, readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {homedir} from 'node:os';
 
-export const root = await realpath(fileURLToPath(new URL('.', import.meta.url)));
 export const lock = JSON.parse(await readFile(new URL('service-assets.json', import.meta.url), 'utf8'));
+export const release = lock.packages[0];
+const windows = process.platform === 'win32';
+const termux = Boolean(process.env.TERMUX_VERSION || process.env.PREFIX?.includes('com.termux/'));
+const defaultLibrary = windows ? path.join(process.env.LOCALAPPDATA || path.join(homedir(),'AppData','Local'),'Manosaba','resources')
+  : path.join(homedir(),'.local','share','manosaba','resources');
+export const library = path.resolve(process.env.MANOSABA_MEDIA_HOME || defaultLibrary);
+const folder = lock.version + '-720-' + release.sha256.slice(0,12);
+export const root = path.join(library,folder);
 export const marker = '.manosaba-media.json';
+export const displayLocation = process.env.MANOSABA_MEDIA_HOME ? '服主指定的资源目录' :
+  (windows ? '%LOCALAPPDATA%/Manosaba/resources/' : '~/.local/share/manosaba/resources/') + folder;
+export const hostKind = termux ? '安卓 Termux' : windows ? 'Windows' : '酒馆主机';
+export const downloadsFile = path.join(process.env.MANOSABA_DOWNLOAD_DIR ||
+  (termux ? path.join(homedir(),'storage','downloads') : path.join(homedir(),'Downloads')),release.name);
 export const digest = b => createHash('sha256').update(b).digest('hex');
 export async function fileDigest(file) {
   const hash = createHash('sha256');
@@ -31,23 +43,20 @@ export function mediaMember(name) {
   if (dedicated.has(name)) return true;
   if (!name.startsWith('preview/assets/') &&
       (!name.startsWith('resource/') || name.startsWith('resource/rolecard/'))) return false;
-  return !/\.(?:m?js|cjs|sh|cmd|bat|ps1|exe|dll|py|node|ts|jsx|php|htaccess|ini|yaml|yml|sqlite3?|db|bin)$/i.test(name);
+  return /\.(?:png|webp|ico|wav|mp3|mp4|otf|nani|txt|csv|msbp|json)$/i.test(name);
 }
 
 export function decodeInventory(raw) {
   const release = lock.packages.find(p => p.indexSha256 === digest(raw));
   if (!release) throw Error('资源清单与本程序不匹配。');
   const data = JSON.parse(raw);
-  if (data.version !== lock.version || !['manosaba-data/1','manosaba-assets/1'].includes(data.format)) {
+  if (data.version !== lock.version || data.format !== 'manosaba-media/2' || data.profile !== '720') {
     throw Error('资源版本与本程序不兼容。');
   }
   const files = new Map();
   const names = new Set();
   for (const [name, sha] of Object.entries(data.files)) {
-    if (!mediaMember(name)) {
-      if (data.format === 'manosaba-data/1') throw Error('资源包中含未授权的路径。');
-      continue;
-    }
+    if (!mediaMember(name)) throw Error('资源包中含未授权的路径。');
     if (!/^[0-9a-f]{64}$/.test(sha) || names.has(name.toLowerCase())) throw Error('资源清单条目无效。');
     files.set(name, sha);
     names.add(name.toLowerCase());
@@ -78,6 +87,10 @@ export async function fileState(name, visited = new Set()) {
 }
 
 export async function inspectMedia({verify = false} = {}) {
+  for (const folder of [library, root]) {
+    const folderInfo = await entry(folder);
+    if (folderInfo && (!folderInfo.isDirectory() || folderInfo.isSymbolicLink())) throw Error('无效资源目录。');
+  }
   const file = path.join(root, marker);
   const stat = await entry(file);
   if (!stat) return {ready:false, code:'needs_media'};
