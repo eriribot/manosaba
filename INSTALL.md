@@ -1,49 +1,53 @@
 # 魔裁百破 · 安装说明
 
-导入「魔裁百破.png」，在酒馆助手中启用本卡脚本，然后打开聊天。扩展会自动检查酒馆里的服务和资源。都已就绪就直接进入舞台，缺项时会打开「安装与资源」面板。
+## 第一次进入
 
-连接别人酒馆的手机不需要在手机上安装服务或下载素材，服主在自己的主机上装一次即可，所有连接这台主机的玩家共用资源。
+用酒馆管理员账号导入「魔裁百破.png」原图，打开单人聊天。只在信任发卡方时，允许酒馆助手运行本卡脚本。新账号按提示启用正则、导入世界书。首次安装点「安装扩展程序」，酒馆会从 Git 获取程序。无需手填仓库地址。
 
-- 配套资源包是 `manosaba-resources-v2.26.3-720.zip`（约 955 MB，展开约 1.10 GB），不需要手动解压，面板会自动导入。
-- 安装资源时，保留压缩包并留出约 2.3 GB 空间最稳妥。
+已有可用服务会直接进入「安装与资源」。如果你连接的是别人的酒馆，请由服主在主机上安装一次。连接这台酒馆的玩家共用主机上的素材。
 
 ## 1. 安装服务扩展
 
-在「安装与资源」面板点「下载服务扩展」，将 `manosaba-node-v2.26.3.zip` 解压到运行酒馆的电脑或 Termux 家目录下的固定位置。有仓库访问权限也可以用 `git clone https://github.com/eriribot/manosaba.git` 获取程序。两种方式任选一种，进入解压或克隆后的程序目录再运行安装命令。
+普通 SillyTavern 使用 1.19.1 或更高版本，主机需支持 `node:sqlite`。服务插件拥有与酒馆进程相同的文件权限。若第一次开启服务插件开关，请先核对酒馆已有的其他插件，重启时也会加载它们。
 
-需要 SillyTavern 1.19.1 或更高版本，以及能直接加载 `node:sqlite` 的 Node。执行一次对应平台的安装命令即可。加 `--dry-run` 可以只检查不写入。
+### Windows 本机
 
-### Windows
-
-在程序目录打开 PowerShell，把第一行的路径换成你的酒馆目录。
-
-```powershell
-$st = "D:\SillyTavern"
-node install.mjs --host "$st"
-```
+1. 在运行酒馆的电脑上用 Chrome 打开本机酒馆。进入角色卡，点「安装扩展程序」。如果已经在酒馆的扩展管理器安装过「魔裁百破 · 服务安装器」，也可以从扩展设置里点它。
+2. 看到「扩展已安装」后点「选择酒馆文件夹」，选平时放着 `Start.bat`、`server.js` 和 `config.yaml` 的那一层。核对文件夹再允许 Chrome 查看。
+3. 确认账号、目录和插件列表。点「确认安装」并允许 Chrome 保存更改。安装器核对 Git 文件，写入服务和账号舞台。需要打开插件开关时会先备份配置。
+4. 看到「已安装，请重启酒馆」后保存进度，关闭酒馆命令窗口，再双击 `Start.bat`。点「刷新并继续」，回到原聊天。中断时请重新选择原来的文件夹，已有同名安装会被保留。
 
 ### 安卓 Termux
 
-通过 Git 克隆的用户直接在仓库目录执行最后一行。用 ZIP 安装且首次读取手机 Download 时，先执行 `termux-setup-storage` 允许访问。
+1. 在运行酒馆的手机上用浏览器打开本机酒馆。点「安装扩展程序」，看到「扩展已安装」后点「复制安装命令」。
+2. 在 Termux 的新会话里粘贴并执行这条命令。它适用于默认的 `$HOME/SillyTavern` 目录，核对完文件再安装服务和账号舞台。安装器会保留原配置的备份。
+3. 安装成功后保存进度，回到原酒馆会话按 Ctrl+C，用平时的启动命令重启酒馆。刷新浏览器，进入原聊天。
 
-```bash
-pkg install -y unzip
-mkdir -p "$HOME/manosaba-node-2.26.3" && cd "$HOME/manosaba-node-2.26.3"
-unzip -o "$HOME/storage/downloads/manosaba-node-v2.26.3.zip"
-node install.mjs --host "$HOME/SillyTavern"
-```
+### iPhone 和 iPad 本机 Luker Full
 
-如果酒馆是多账号模式，或想指定特定账号数据目录，加 `--profile "/path/to/SillyTavern/data/default-user"`（目录里应有 `settings.json`）。
+1. 使用支持管理员面板中「服务端插件」的 Luker Full。进入角色卡点「安装扩展程序」。当前账号需要管理员权限。Luker 会从 Git 将服务安装到 `plugins/manosaba`。
+2. 如提示启用插件，打开「用户设置 → 管理员面板 → 后端 → 配置 → 扩展与插件」，启用服务端插件并保存。
+3. 保存进度，完全退出并重开 Luker。默认单账号会自动安装舞台，已有同名目录不会被安装器替换。在原聊天打开「安装与资源」，下载期间让 Luker 留在前台。
 
-脚本会挂载 `plugins/manosaba`、在 `config.yaml` 开启 `enableServerPlugins`（首次改动前自动备份 `.manosaba.bak`）并把舞台前端扩展装到对应账号的 `extensions/manosaba-stage`。旧文件改动前会备份到 `manosaba-backups`。安装完成后重启一次酒馆并刷新页面。
+### 服主使用自定义目录时
+
+在独立的 Git 程序目录执行 `node install.mjs --host "酒馆根目录"`，可加 `--dry-run` 先检查。多账号加 `--profile "账号数据目录"`，目录里应有 `settings.json`。保持程序目录在原位置，服务通过 `plugins/manosaba` 指向这里。账号扩展放在 `extensions/manosaba-stage`。
+
+### 程序与世界书更新
+
+在「安装与资源 → 更新通告」里同步世界书。第一次同步会建立完整世界书。已有书会保留自改、自建和主动删除的条目。如果以前首次同步得到了空书，可在同步结果中点「恢复空书的官方条目」。
+
+主机管理员可点「更新程序与前端」。离线时把同一次发布的 `release-manifest.json` 和程序 ZIP 放到服务目录的 `index.mjs` 旁，再点「检查更新」。也可以把环境变量 `MANOSABA_RELEASE_MANIFEST` 指向可信的清单文件，ZIP 放在同一目录。程序核对大小与 SHA-256 后才会更新。服务端有变动时按提示重启酒馆。
+
+「清理旧版/缓存」会保留含自改图、额外文件或无效清单的旧画质及补丁目录。实际释放的空间可能小于面板预估。
 
 ## 2. 在卡内安装资源
 
-重启后重新打开角色聊天，从以下方式中选一种即可。
+重启后进入原聊天，打开「安装与资源」。通常直接用第一项即可。服务会自动核对和安装素材。
 
-1. 把 `manosaba-resources-v2.26.3-720.zip` 放进主机下载目录（Termux 是 `~/storage/downloads`，Windows 是当前用户的 Downloads），点「导入下载目录里的包」。
-2. 点「选择资源 ZIP」，在弹窗确认后从浏览器传给酒馆并自动安装。
-3. 服主在酒馆环境变量配置 `MANOSABA_MEDIA_URL` 后，面板会出现「下载并安装资源」。支持 HTTP/HTTPS 直链和跳转。中断后重试会用 Range 断点续传。
+1. 点「下载并安装资源」下载 720p（约 955 MB，建议留出 2.3 GB）。也可选「下载 满血双卷」。语音单独补全。下载源由服务预设，中断后可重试。
+2. 已有资源包时，放进主机下载目录，点「导入下载目录里的包」。Termux 默认为 `~/storage/downloads`，Windows 默认为当前用户的 Downloads。
+3. 也可以点「选择 720p ZIP」，从浏览器上传配套的 720p 资源。
 
 安装过程中关闭面板不会中断后台任务，再打开可以看到进度和报错原因。成功后舞台自动重连，不需要再重启酒馆。
 
@@ -56,9 +60,12 @@ node install.mjs --host "$HOME/SillyTavern"
 | 平台 | 默认资源库位置 |
 | --- | --- |
 | 安卓 Termux、Linux | `~/.local/share/manosaba/resources/` |
-| Windows | `%LOCALAPPDATA%/Manosaba/resources/` |
+| iPad 本机 Luker | `Luker/ManosabaMedia/resources/`，同级目录 `downloads` 存放导入用 ZIP，`voices` 存放语音 |
+| Windows | `<SillyTavern>/data/_manosaba/resources/`（由 `install.mjs` 自动设为与酒馆同盘，避开 C 盘；未设时回退 `%LOCALAPPDATA%/Manosaba/resources/`） |
 
-可选的环境变量由启动酒馆的账号设置。
+在卡内「安装与资源」面板点击「**更改保存位置**」，可在下载或导入前一键切换目录（酒馆数据目录 / 程序所在目录 / 系统默认或任意绝对路径）。独立语音包默认放在同级 `voices/` 目录。
+
+可选的环境变量由启动酒馆的账号设置（优先级高于面板选择）。
 
 - `MANOSABA_MEDIA_HOME` 指定资源库目录。
 - `MANOSABA_DOWNLOAD_DIR` 指定「导入下载目录里的包」使用的目录。

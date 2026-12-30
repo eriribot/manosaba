@@ -1,3 +1,5 @@
+import {matchesStoryTime} from './manosaba-story-time.js';
+
 // ACU 2.1.8's insertRow targets the last *tabled* message, which can be
 // the parent. Its public persistent import commits at the latest AI message.
 // Use it only for the single chronicle sheet this adapter understands.
@@ -13,9 +15,10 @@ async function chronicle(data,report){
   const rows=oneSheet(data);
   if(!rows || rows.length<2 || rows.length>9999 || !report?.notes?.length)return;
   if(rows.slice(1).some((r,i)=>!Array.isArray(r) || r.length!==6 || r[0]!==String(i+1) || r[1]!==code(i+1)))return;
-  // There was no calendar tick. Carry the last known instant, never invent
-  // an in-world hour or use the computer clock as the story's date.
+  // Legacy receipts have no clock. A new summary must never propagate a
+  // stale date or invent a precise minute to satisfy a table's format.
   const time=rows.at(-1)[2]?.match?.(/ ~ (\d{4}-\d\d-\d\d \d\d:\d\d)$/u)?.[1];
+  if(report.clock!==undefined && !matchesStoryTime(report.clock,time))return 'clockMismatch';
   if(!time)return;
   const facts=report.notes.map(({room,labels,statement})=>
     (labels.length?room+'的记录包括'+labels.join('、')+'。':'')+statement).join('');
@@ -52,6 +55,7 @@ export async function syncInvestigationMemory({api,room,chat,message,report,curr
       index<2 || message.is_user || message.is_system || !ready())return 'deferred';
   const data=JSON.parse(JSON.stringify(api.exportTableAsJson() || {}));
   const row=await chronicle(data,report);
+  if(row==='clockMismatch')return row;
   if(!row)return 'native';
   if(!ready())return 'deferred';
   const lock=api.getTableLockState?.(key);

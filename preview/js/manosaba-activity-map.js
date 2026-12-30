@@ -1,5 +1,6 @@
 import {bookData} from './manosaba-trial.js';
 import {PrisonModel} from './manosaba-prison-model.js';
+import {dateLabel} from './manosaba-story-time.js';
 import './manosaba-ritual-pins.js';
 
 // Confirming an investigation requests a scene. Daily activities remain drafts.
@@ -84,6 +85,7 @@ export function createActivityMap(back,close) {
   async function show({calendar,chooseActivity,state},actor) {
     const token=++revision;
     const {day,period,ap,canSkip,skipWarning,upcoming}=calendar;
+    const dawn=upcoming?.day===day?'清晨':'明早';
     const checking=calendar.mode==='查证',tour=calendar.mode==='剧情探索';
     // Replace the ordinary visit before filtering by room or person. Keep
     // the calendar intact for older bookings and the exact draft validation.
@@ -93,16 +95,21 @@ export function createActivityMap(back,close) {
     panel.classList.toggle('ma-investigation',checking);
     panel.setAttribute('aria-label',checking?'查证地图':tour?'剧情探索地图':'自由行动地图');
     if (checking || tour) actor=undefined;
-    const moment=checking?investigationProgress(calendar):'第'+day+'天 · '+period;
+    // Appointments preview the booked morning. Investigation always shows
+    // the current reached beat, never the date of the next free slot.
+    const time=checking?state?.globals:calendar;
+    const date=dateLabel(time?.day);
+    const moment=[checking?investigationProgress(calendar):'第'+day+'天 · '+period,
+      date && date+(checking?' · '+time.period:'')].filter(Boolean).join('　');
     const exit=button('','ma-screen-close',back);
     exit.setAttribute('aria-label','返回');
     const header=el('header','ma-map-heading');
-    header.append(el('h1','',checking?'现场查证':tour?'剧情探索':upcoming?'明早安排':'自由行动'),el('span','',moment));
+    header.append(el('h1','',checking?'现场查证':tour?'剧情探索':upcoming?dawn+'安排':'自由行动'),el('span','',moment));
     if (!checking) header.append(el('strong','',tour?'余 '+activities.length+' 处':ap+' AP'));
     const map=el('div','ma-map-plan'),tabs=el('nav','ma-map-tabs');
     const side=el('section','ma-map-paper'),footer=el('footer','ma-map-footer');
     const hint=el('p','ma-map-hint',checking ? '选择地点，确认后生成现场剧情。查证不消耗行动点。' :
-      tour?'和艾玛、雪莉一起走访。每次选一处，也可以告诉她们你想离队。':upcoming?'今晚已散庭。明早放风 1 AP，写入草稿不扣点。':'看地图和闲聊免费。活动结束后消耗 1 AP。');
+      tour?'和艾玛、雪莉一起走访。每次选一处，也可以告诉她们你想离队。':upcoming?'已散庭。'+dawn+'放风 1 AP，写入草稿不扣点。':'看地图和闲聊免费。活动结束后消耗 1 AP。');
     footer.append(hint);
     if(checking && calendar.canCollect){
       const group=el('div','ma-investigation-actions');
@@ -141,7 +148,7 @@ export function createActivityMap(back,close) {
       }
       const heading=el('h2','',a.label);
       const desc=el('p','ma-map-desc',skip ? skipWarning :
-        (upcoming && a.id!=='wake'?'回房休息，明早放风时赴约。':'')+
+        (upcoming && a.id!=='wake'?'回房休息，'+dawn+'放风时赴约。':'')+
         (a.task && !a.description.startsWith(a.task)?a.task+'。':'')+a.description);
       const cancel=button('返回选择','ma-map-cancel',back);
       const send=button(checking ? '前往查证' :
@@ -156,7 +163,7 @@ export function createActivityMap(back,close) {
       const confirm=el('div','ma-map-confirm');
       if (a.actor) confirm.append(portrait(a.actor,state));
       confirm.append(heading,el('strong','',checking ? [floors[a.floor],a.room,'确认后直接生成'].filter(Boolean).join(' · ') :
-        tour ? moment+' · 剧情探索' : skip ? (upcoming?'今晚散庭后':moment)+' · 将放弃以下时段与活动' :
+        tour ? moment+' · 剧情探索' : skip ? (upcoming?'散庭后':moment)+' · 将放弃以下时段与活动' :
         [a.room,a.actor && title(a.actor),a.cost+' AP'].filter(Boolean).join(' · ')),desc,cancel,send);
       if (special(a)) {
         // A rescue or a promise may have its own deadline in this slot.

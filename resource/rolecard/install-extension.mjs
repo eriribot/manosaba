@@ -1,16 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const profile = process.argv[2];
-if (!profile || process.argv.length !== 3) {
-  throw new Error('用法：node install-extension.mjs <酒馆用户数据目录，如 SillyTavern/data/default-user>');
-}
-const root = await realpath(join(profile, 'extensions'));
-const target = join(root, 'manosaba-stage');
-const manifest = await readFile(new URL('./tavern-extension/manifest.json', import.meta.url), 'utf8');
-const html = await readFile(new URL('./stage-card.html', import.meta.url), 'utf8');
-const files = {
+const readFiles = async (manifest, html, notes) => ({
+  'release-notes.mjs': 'export default ' + notes + ';\n',
   'service-panel.mjs': await readFile(new URL('./tavern-extension/service-panel.mjs', import.meta.url), 'utf8'),
   'stage.css': await readFile(new URL('./tavern-extension/stage.css', import.meta.url), 'utf8'),
   'index.js': await readFile(new URL('./tavern-extension/index.js', import.meta.url), 'utf8'),
@@ -33,6 +27,7 @@ const files = {
   'msb-scene-dossier.mjs': await readFile(new URL('./tavern-extension/msb-scene-dossier.mjs', import.meta.url), 'utf8'),
   'msb-rule-policy.mjs': await readFile(new URL('./tavern-extension/msb-rule-policy.mjs', import.meta.url), 'utf8'),
   'manosaba-lounge.js': await readFile(new URL('../../preview/js/manosaba-lounge.js', import.meta.url), 'utf8'),
+  'manosaba-story-time.js': await readFile(new URL('../../preview/js/manosaba-story-time.js', import.meta.url), 'utf8'),
   'manosaba-director-client.js': await readFile(new URL('../../preview/js/manosaba-director-client.js', import.meta.url), 'utf8'),
   'manosaba-ai-protocol.js': await readFile(new URL('../../preview/js/manosaba-ai-protocol.js', import.meta.url), 'utf8'),
   'manosaba-ai-vocabulary.js': await readFile(new URL('../../preview/js/manosaba-ai-vocabulary.js', import.meta.url), 'utf8'),
@@ -49,52 +44,83 @@ const files = {
   'identity.mjs': await readFile(new URL('./tavern-extension/identity.mjs', import.meta.url), 'utf8'),
   'stage-card.html': '<!doctype html>\n<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>魔裁百破 · 本地舞台</title><style>*{box-sizing:border-box}html,body{margin:0;padding:0;overflow:hidden;background:#100e11}</style></head>\n' + html + '</html>\n',
   'manifest.json': manifest,
-};
-await mkdir(target, { recursive: true });
-if (await realpath(target) !== target) throw new Error('目标扩展目录指向其他位置。');
-const obsolete = new Set(['manosaba-ai-rehearsal.js']);
-const entries = await readdir(target, { withFileTypes: true });
-const owned = entries.some(file => file.name === 'manifest.json' && file.isFile());
-if (owned) {
-  const existing = JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8'));
-  if (existing.display_name !== JSON.parse(manifest).display_name) throw new Error('目标目录已属于其他扩展。');
-}
-const patchBackup = process.env.MANOSABA_CODE_PATCH === '1';
-const backupRoot = join(root,'..','manosaba-backups');
-const batch = join(backupRoot,'stage-'+randomUUID());
-let backedUp = false;
-async function backupPrevious(name) {
-  if (!patchBackup) return;
-  if (!backedUp) {
-    await mkdir(backupRoot,{recursive:true});
-    if (await realpath(backupRoot)!==backupRoot) throw new Error('扩展备份目录指向其他位置。');
-    await mkdir(batch);
-    backedUp = true;
-    console.log('已安装扩展的旧文件备份到 '+batch);
+});
+
+// Luker 与命令行使用同一份文件清单、备份和原子写入逻辑。
+export async function installExtension(profile, {patchBackup = false} = {}) {
+  const root = await realpath(join(profile, 'extensions'));
+  const target = join(root, 'manosaba-stage');
+  const manifest = await readFile(new URL('./tavern-extension/manifest.json', import.meta.url), 'utf8');
+  const html = await readFile(new URL('./stage-card.html', import.meta.url), 'utf8');
+  const {changelog} = JSON.parse(await readFile(new URL('../../service-assets.json',import.meta.url),'utf8'));
+  const files = await readFiles(manifest, html, JSON.stringify({changelog}));
+  await mkdir(target, { recursive: true });
+  if (await realpath(target) !== target) throw new Error('目标扩展目录指向其他位置。');
+  const obsolete = new Set(['manosaba-ai-rehearsal.js']);
+  const entries = await readdir(target, { withFileTypes: true });
+  const owned = entries.some(file => file.name === 'manifest.json' && file.isFile());
+  if (owned) {
+    const existing = JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8'));
+    if (existing.display_name !== JSON.parse(manifest).display_name) throw new Error('目标目录已属于其他扩展。');
   }
-  await copyFile(join(target,name),join(batch,name));
-}
-for (const file of entries) {
-  if (!Object.hasOwn(files,file.name) && !obsolete.has(file.name) && owned) continue;
-  if ((!Object.hasOwn(files,file.name) && !obsolete.has(file.name)) || !file.isFile())
-    throw new Error('目标目录存在其他文件：' + file.name);
-}
-for (const file of entries) {
-  if (!obsolete.has(file.name)) continue;
-  await backupPrevious(file.name);
-  await rm(join(target,file.name));
-}
-for (const [name, content] of Object.entries(files)) {
-  if (entries.some(file => file.name === name)) {
-    if (await readFile(join(target,name),'utf8') === content) continue;
-    await backupPrevious(name);
+  const backupRoot = join(root,'..','manosaba-backups');
+  const batch = join(backupRoot,'stage-'+randomUUID());
+  let backedUp = false;
+  async function backupPrevious(name) {
+    if (!patchBackup) return;
+    if (!backedUp) {
+      await mkdir(backupRoot,{recursive:true});
+      if (await realpath(backupRoot)!==backupRoot) throw new Error('扩展备份目录指向其他位置。');
+      await mkdir(batch);
+      backedUp = true;
+      console.log('已安装扩展的旧文件备份到 '+batch);
+    }
+    await copyFile(join(target,name),join(batch,name));
   }
-  const temporary = join(target, name + '.' + randomUUID() + '.tmp');
-  try {
-    await writeFile(temporary, content);
-    await rename(temporary, join(target, name));
-  } finally {
-    await rm(temporary, { force: true });
+  for (const file of entries) {
+    if (!Object.hasOwn(files,file.name) && !obsolete.has(file.name) && owned) continue;
+    if ((!Object.hasOwn(files,file.name) && !obsolete.has(file.name)) || !file.isFile())
+      throw new Error('目标目录存在其他文件：' + file.name);
   }
+  for (const file of entries) {
+    if (!obsolete.has(file.name)) continue;
+    await backupPrevious(file.name);
+    await rm(join(target,file.name));
+  }
+  for (const [name, content] of Object.entries(files)) {
+    if (entries.some(file => file.name === name)) {
+      if (await readFile(join(target,name),'utf8') === content) continue;
+      await backupPrevious(name);
+    }
+    const temporary = join(target, name + '.' + randomUUID() + '.tmp');
+    try {
+      await writeFile(temporary, content);
+      await rename(temporary, join(target, name));
+    } finally {
+      await rm(temporary, { force: true });
+    }
+  }
+  return target;
 }
-console.log(target);
+
+// 第一次更新仍由内存里的旧插件发起。旧入口会在程序目录下传入 data/default-user。
+async function patchProfile(profile) {
+  if (isAbsolute(profile)) return profile;
+  const service=await realpath(new URL('../../',import.meta.url));
+  if (await realpath(process.cwd())!==service) return profile;
+  for (const host of [process.env.PWD,process.env.INIT_CWD,resolve(service,'../..')]) {
+    if (!host || !isAbsolute(host)) continue;
+    const plugin=await realpath(join(host,'plugins','manosaba')).catch(()=>null);
+    if (plugin===service) return resolve(host,profile);
+  }
+  throw Error('找不到当前酒馆的账号目录。请重启酒馆，再点一次更新程序。');
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  if (!process.argv[2] || process.argv.length !== 3) {
+    throw new Error('用法：node install-extension.mjs <酒馆用户数据目录，如 SillyTavern/data/default-user>');
+  }
+  const patchBackup=process.env.MANOSABA_CODE_PATCH === '1';
+  const profile=patchBackup ? await patchProfile(process.argv[2]) : process.argv[2];
+  console.log(await installExtension(profile, {patchBackup}));
+}

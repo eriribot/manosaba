@@ -2,6 +2,7 @@ import {translations, typeset} from './manosaba-scenario.js';
 import {DialoguePrinter} from './manosaba-printer.js';
 import {initManosabaMenu} from './manosaba-menu.js';
 import {StoryRun, firstScene, secondScene, chapterOf, isMainScene} from './manosaba-run.js';
+import {ScenePerformance} from './manosaba-performance.js';
 import {promptStory} from './manosaba-interludes.js';
 import {keepPoint, markOption, keepEnding, routeIndex, pointSave} from './manosaba-route-journal.js';
 import {slotIndex, writeAutoSlot, writeManualSlot, readPlayerProfile, storePlayerProfile, saveRoute, restoreSaveRoute, routeLabels} from './manosaba-save-slots.js';
@@ -215,6 +216,11 @@ function line(row,scene) {
   const text = (lang === 'zh' && scene.text.get(row.id)?.zh) || scene.track.textMap[row.id] || row.literal || row.id || '';
   const author = authorStyles[row.actor]?.[lang];
   return {text, lang, name:author?.text || names.get(row.actor)?.[lang] || row.actor || '',nameRuns:author?.runs};
+}
+// The title can be ready before a chat opens its native scene. Ask the
+// card to reread its hint when that scene or the title actually takes over.
+function notifyStageReady() {
+  if (tavernGame) window.parent.postMessage({channel:'manosaba.stage.v1',type:'ready'},location.origin);
 }
 // Signal a visible change only. The host reads the confirmed node and the
 // public projection together once the stage has settled, including on rewind.
@@ -821,9 +827,10 @@ function home(message = '') {
   if (tavernGame) { url.searchParams.delete('scene'); url.searchParams.set('play','1'); }
   else url.search = '';
   replaceStageUrl(url);
+  ui.picture.hidden = true;
   title.show(act);
-  ui.cover.hidden = false;
   setHUD();
+  if (!historyReplay) notifyStageReady();
   void audio.bgm('Bgm_36_1');
 }
 function fault(session,error) {
@@ -1047,7 +1054,7 @@ async function chooseAiReply(session) {
     session.prompting=false;
   }
 }
-async function start(path,mode,{saved,resume,nodeId,journey = false,lastPoint,ritualEnding,floorSave,loadedSave,profileId,spoken,playerRoute = false,replay,currentReplay,opening} = {}) {
+async function start(path,mode,{saved,resume,nodeId,journey = false,lastPoint,ritualEnding,floorSave,loadedSave,profileId,spoken,playerRoute = false,replay,currentReplay,opening,playedOpening} = {}) {
   if (!isAiSave(floorSave) && path !== playerOpeningPath && path !== questioningPath && !scenes.has(path)) return;
   stageFailed = false;
   stopSession({skipProgress:!!currentReplay});
@@ -1251,7 +1258,7 @@ async function start(path,mode,{saved,resume,nodeId,journey = false,lastPoint,ri
           throw new Error('旧书签中的台词与本节不符');
       }
       signal.throwIfAborted();
-      await session.run.init(path,{direct:path !== firstScene && path !== playerOpeningPath && opening !== 2,saved,resume,playerRoute,opening,
+      await session.run.init(path,{direct:path !== firstScene && path !== playerOpeningPath && opening !== 2,saved,resume,playerRoute,opening,playedOpening,
         aiBook:floorSave?.aiBook,
         aiDossier:floorSave && restoredDialogueDossier(floorSave,session.ai.lines,session.profile?.name)});
       if (current === session && session.ritualEnding) controls.open('hearing');
@@ -1274,7 +1281,8 @@ async function start(path,mode,{saved,resume,nodeId,journey = false,lastPoint,ri
       session.loading = false;
       await advance();
     }
-    notifyVisibleBeat(session);
+    if (session.ai) notifyVisibleBeat(session);
+    else if (current === session && !historyReplay) notifyStageReady();
     if (!tavernGame && typeof spoken?.text === 'string' && session.profile && session.row && session.lastScene)
       showLocalSpeech(session,spoken.text.slice(0,320),spoken.page,true);
   } catch (error) { fault(session,error); }
@@ -1357,12 +1365,13 @@ async function activatePlayerPersona(profile,initial) {
   await ensure(profile,initial);
   checkChat();
 }
-function startChoice({replay,startAt}) {
+const openingFor = startAt => startAt==='questioning' ? 1 : startAt==='hiro' ? 2 : undefined;
+function startChoice({replay,startAt,playedOpening}) {
   const playerRoute=!replay;
-  const opening=startAt==='questioning' ? 1 : startAt==='hiro' ? 2 : undefined;
+  const opening=openingFor(startAt);
   const path=opening===1 ? questioningPath : opening===2 ? secondScene : firstScene;
   void audio.sfx('Sfx_System_StartGame_001');
-  return start(path,'stage',{journey:true,playerRoute,opening,profileId:playerRoute ? activeProfile.id : null});
+  return start(path,'stage',{journey:true,playerRoute,opening,playedOpening,profileId:playerRoute ? activeProfile.id : null});
 }
 ui.start.onclick = async () => {
   if (editingProfile) return;
@@ -1370,14 +1379,22 @@ ui.start.onclick = async () => {
     ui.status.textContent='请刷新酒馆页面以启用独立聊天存档。当前进度已保留。';
     return;
   }
-  let profile;
+  let profile,openingPlayback;
   if (!linkedScene) {
     editingProfile = true;
     try {
       let persona = null;
       if (tavernGame) persona = await window.parent.getManosabaPlayerPersona?.();
       const chosen = await editPlayerProfile({root:ui.stage,initial:activeProfile,persona,act:title.act,
-        onSave:async value => {
+        onSave:async (value,startAt) => {
+          // Switching chats destroys this frame and its user activation. On touch
+          // devices, launch the actual opening in the original start tap instead.
+          const act=openingFor(startAt);
+          if (act && chatGamesEnabled && matchMedia('(any-pointer: coarse)').matches) {
+            audio.stopAll();
+            const intro=new ScenePerformance({canvas:ui.picture},null,audio);
+            openingPlayback=intro.movie('Act0'+act+'_Opening',act);
+          }
           // A new game must not rebind the old chat's persona, even for a single frame.
           if (chatGamesEnabled) { profile=value; return; }
           if (tavernGame && activeProfile?.id && ['name','appearance','personality','description','avatar']
@@ -1390,8 +1407,13 @@ ui.start.onclick = async () => {
         }});
       if (!chosen) return;
       if (chatGamesEnabled) {
+        let playedOpening;
+        if (openingPlayback) {
+          ui.stage.querySelector('video[data-opening]')?.focus({preventScroll:true});
+          if (await openingPlayback) playedOpening=openingFor(chosen.startAt);
+        }
         await autoSaveWrites;
-        await switchGame({type:'new',profile,startAt:chosen.startAt,replay:chosen.replay});
+        await switchGame({type:'new',profile,startAt:chosen.startAt,replay:chosen.replay,playedOpening});
       } else {
         void startChoice(chosen);
       }
@@ -1478,7 +1500,7 @@ try {
   title.setLoadAvailable(canLoad());
   if (!tavernGame) void slotIndex().then(entries => slotsAvailable(entries.length > 0)).catch(() => {});
   document.body.dataset.ready = 'true';
-  if (tavernGame) window.parent.postMessage({channel:'manosaba.stage.v1',type:'ready'},location.origin);
+  notifyStageReady();
   if(query.get('settings')==='director')controls.openDirectorSettings();
   ui.start.disabled = ui.open.disabled = false;
   const restoredId = query.get('restoreNode');

@@ -6,7 +6,7 @@ import { createPlayerPersona } from './player-persona.mjs';
 import { bindHandheldViewport, isPhoneBrowser } from './manosaba-viewport.js';
 import { bindChatKeypad } from './manosaba-keypad.js';
 import { arrangeFloor, directorProfiles, floorBaseline, floorTranscript, selectDirector, visibleWriterContext, writerLore } from './director.mjs';
-import {writerScene,dedupeExchanges,projectSetting} from './director-lore.mjs';
+import {writerScene,dedupeExchanges,projectSetting,fitWriterLore} from './director-lore.mjs';
 import {requestScene} from './director-writer.mjs';
 import {createServicePanel} from './service-panel.mjs';
 import {directorRequest,manualDirector} from './manosaba-director-client.js';
@@ -106,9 +106,13 @@ function startLocalRenderer() {
     const {avatar,chat:chatId} = characters[characterId];
     return avatar && chatId ? { avatar, chatId } : null;
   }
-  const service = createServicePanel(window,()=>room() &&
-    characters[characterId]?.data?.extensions?.tavern_helper?.scripts?.find(s=>s.data?.format==='manosaba-service/2'),
-    ()=>SillyTavern.getContext().getRequestHeaders());
+  const service = createServicePanel(window,()=>{
+    const scope=room();
+    if (!scope) return null;
+    // 旧卡没有内嵌安装包，已加载的原生前端仍能管理本局、查看日志。
+    const embedded=characters[characterId]?.data?.extensions?.tavern_helper?.scripts?.find(s=>s.data?.format==='manosaba-service/2');
+    return embedded || {id:JSON.stringify([scope.avatar,scope.chatId])};
+  },()=>SillyTavern.getContext().getRequestHeaders(),'',async ()=>(await import('./release-notes.mjs')).default);
   window.manosabaService=service;
   const chat = document.getElementById('chat');
   const sameRoom = (a,b) => Boolean(a && b && a.avatar===b.avatar && a.chatId===b.chatId);
@@ -233,9 +237,14 @@ function startLocalRenderer() {
     const pinned=sameRoom(writer?.scope,start) ? writer : undefined;
     const dual=pinned?.dual ?? Boolean(await director.profile());
     if (sameRoom(room(),start)) {
-      const notes=writerLore(context(),groups,dual,pinned?.handbook,pinned?.scene);
+      const pages=pinned?.scene?.timed && eventTypes.WORLDINFO_SCAN_DONE ? new Map() : undefined;
+      const notes=writerLore(context(),groups,dual,pinned?.handbook,pinned?.scene,pages);
+      if(pinned)pinned.optionalPages=pages;
       if(pinned)pinned.notes=notes;
     }
+  });
+  if(eventTypes.WORLDINFO_SCAN_DONE)eventSource.on(eventTypes.WORLDINFO_SCAN_DONE,scan=>{
+    if(writer?.optionalPages && sameRoom(writer.scope,room()))return fitWriterLore(context(),scan,writer);
   });
   if(eventTypes.CHAT_COMPLETION_PROMPT_READY)eventSource.on(eventTypes.CHAT_COMPLETION_PROMPT_READY, data=>{
     if(!data?.dryRun && sameRoom(writer?.scope,room())){

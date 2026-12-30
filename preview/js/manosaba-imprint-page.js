@@ -34,7 +34,7 @@
     if (!g || !Number.isFinite(Number(g.day))) return t('尚未记录');
     const period = g.period ? t(g.period) : '';
     const dayStr = api.language === 'ja' ? `第${g.day}日` : `第 ${g.day} 天`;
-    return period ? `${dayStr} · ${period}` : dayStr;
+    return [dayStr,period,api.dateLabel].filter(Boolean).join(' · ');
   }
   function watchingNames(state, api) {
     if (!state?.prisoners) return [];

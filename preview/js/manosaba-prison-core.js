@@ -515,6 +515,7 @@
     if (clock) {
       g.day = clock.day ?? g.day + Number(clock.nextDay === true);
       g.period = clock.period;
+      if(clock.alignOnly)return '第'+g.day+'天 · '+g.period;
     } else {
       if (!next) g.day++;
       g.period = periods[next];

@@ -111,6 +111,10 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
     if (active(record,record.profileId)) return result;
     // setUserAvatar accepts even a nonexistent filename. Confirm the
     // account really owns that portrait before locking or changing name1.
+    // Luker caches the avatar list, including requests already in flight. Our
+    // direct upload bypasses its UI's invalidation. Refresh before verifying
+    // both new and restored portraits. Standard ST fetches on every call.
+    personas.invalidateUserAvatarsCache?.();
     const portraits=await personas.getUserAvatars(creating,avatarId);
     check();
     if (!Array.isArray(portraits) || !portraits.includes(avatarId)) throw missing();

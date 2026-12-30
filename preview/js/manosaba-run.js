@@ -60,7 +60,7 @@ export class StoryRun {
     this.disposed = false;
     this.pendingAutoSaves = [];
   }
-  async init(path, {direct, saved, resume, playerRoute = false, aiDossier, aiBook, opening} = {}) {
+  async init(path, {direct, saved, resume, playerRoute = false, aiDossier, aiBook, opening, playedOpening} = {}) {
     if (saved?.flow) {
       this.pendingAutoSaves = saved.pendingAutoSaves || [];
       this.trial.setRestoring(true);
@@ -124,11 +124,11 @@ export class StoryRun {
     }
     this.signal.throwIfAborted();
     this.host.status('');
-    if (opening && !saved && !resume) await this.playOpening(opening);
+    if (opening && !saved && !resume) await this.playOpening(opening,playedOpening===opening);
     this.session.loading = false;
     await this.advance();
   }
-  async playOpening(act) {
+  async playOpening(act,alreadyPlayed=false) {
     const vars = this.flow.vars;
     this.host.hideText();
     this.performance.instant = false;
@@ -142,7 +142,7 @@ export class StoryRun {
       this.syncPrisonBook({complete:true});
       this.trial.sync();
     }
-    const played = await this.performance.movie('Act0'+act+'_Opening',act);
+    const played = alreadyPlayed || await this.performance.movie('Act0'+act+'_Opening',act);
     this.signal.throwIfAborted();
     if (played) {
       vars.g_moviePlayed = Math.max(act,vars.g_moviePlayed);

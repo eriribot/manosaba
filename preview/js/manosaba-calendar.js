@@ -2,6 +2,7 @@ import {PrisonModel,commitDossierEvent,isPreventedCase,readDossier,filterBranchB
 import {relation,relationOffers} from './manosaba-relations.js';
 import {bondScenes} from './manosaba-bond-scenes.js';
 import {overnightTurn} from './manosaba-ai-protocol.js';
+import {hasStoryTime,incidentClock,morningDay} from './manosaba-story-time.js';
 
 import {meetingPlace,observeOuting,outingSeed} from './manosaba-outings.js';
 import {tourMap,tourDraft} from './manosaba-scripted-days.js';
@@ -18,7 +19,7 @@ const oldRooms={Leia:'娱乐室',Noah:'庭院',Ema:'会客厅',Miria:'娱乐室'
 export function startCalendar(dossier,nodeId) {
   const g=dossier.globals;
   if(g.calendarVersion!==1 && nodeId)g.outingSeed=outingSeed(nodeId);
-  if(g.calendarVersion!==1)Object.assign(g,{calendarVersion:1,ap:g.period==='深夜'?0:1});
+  if(g.calendarVersion!==1)Object.assign(g,{calendarVersion:1,ap:['深夜','凌晨'].includes(g.period)?0:1});
   return dossier;
 }
 
@@ -60,7 +61,7 @@ export function freeTimeView(dossier,progress,legacy=false,previousSchedule=fals
   const firstSaved=chapter===first && saved;
   const busy=progress?.done?.some(id=>!id.startsWith('book.') && id!=='rescue');
   const story=firstChapter(progress);
-  const available=!!(g.calendarVersion===1 && chapter && !busy && ap>0 && !g.pendingActivity && period!=='深夜' &&
+  const available=!!(g.calendarVersion===1 && chapter && !busy && ap>0 && !g.pendingActivity && !['深夜','凌晨'].includes(period) &&
     (!story || story.phase==='free'));
   const plan=g.calendarVersion===1 && (available || progress?.done?.includes('outcome')) && jumpPlan(dossier,progress);
   const canSkip=Boolean(plan);
@@ -136,7 +137,8 @@ export function freeTimeView(dossier,progress,legacy=false,previousSchedule=fals
     companionHint+(tension?tension.name+'的独占欲失控，她要求主角留下，冲突转向主角。给玩家回应或安抚的机会，不代判结局。':'')+
     (firstSaved?'第6天在会客厅会合。':'')+
     (g.pendingActivity?'接着上次的活动写，不再开始新活动。':'')+
-    (afterCourt(progress)?'庭审已结束。若收到「明早」放风安排，由舞台衔接至次日清晨，直接写指定的日常，不提前发生下一案。':'')+
+    (afterCourt(progress)?period==='凌晨'?'零点庭审已结束。天亮仍是同一天，等舞台衔接至清晨。':
+      '庭审已结束。若收到「明早」放风安排，由舞台衔接至次日清晨，直接写指定的日常，不提前发生下一案。':'')+
     (available?'闲聊不跨时段。只写玩家选中的一次活动，结束后停下，由舞台推进日历。只在明确收到已确认的跳案指令后快进。':'');
   return {available,chapter,day,period,companion:Boolean(companion),jumpTarget:plan?.target,ap:available||g.pendingActivity?ap:0,canSkip,skipWarning:warning,activities,hint};
 }
@@ -146,7 +148,8 @@ export function freeTimeView(dossier,progress,legacy=false,previousSchedule=fals
 export function calendarCheckpoint({dossier,progress},view=freeTimeView(dossier,progress)){
   if(dossier?.globals?.calendarVersion!==1 || !progress?.chapter)return;
   const {chapter,day,period,ap}=view;
-  return {chapter,day,period,ap,phase:progress.story?.phase || '',pending:dossier.globals.pendingActivity || '',
+  return {chapter,day,period,ap,...(progress.startDay && {startDay:progress.startDay}),
+    phase:progress.story?.phase || '',pending:dossier.globals.pendingActivity || '',
     jumpTarget:view.jumpTarget || '',done:[...progress.done]};
 }
 
@@ -160,7 +163,7 @@ function morningState(dossier,progress) {
   const chapter=afterCourt(progress);
   if(!chapter || dossier.globals.pendingActivity || dossier.globals.calendarVersion!==1)return;
   const copy=structuredClone(dossier);
-  const startDay=Math.max(progress.chapter===first?6:1,copy.globals.day+1);
+  const startDay=morningDay(progress.chapter,copy.globals);
   setTime(copy,startDay,'清晨');
   return {dossier:copy,progress:{chapter,startDay,done:[]}};
 }
@@ -171,8 +174,9 @@ export function mapCalendar(dossier,progress,previousSchedule=false) {
   const next=morningState(dossier,progress);
   if(!next)return now;
   const view=freeTimeView(next.dossier,next.progress,false,previousSchedule);
-  const wake={id:'wake',label:'只休息到明早',room:'牢房',cost:0,
-    description:'回房过夜，停在明早放风时。保留行动点，不跳到下一案。'};
+  const dawn=view.day===now.day?'天亮':'明早';
+  const wake={id:'wake',label:'只休息到'+dawn,room:'牢房',cost:0,
+    description:(dawn==='天亮'?'回房休息，停在清晨':'回房过夜，停在明早')+'放风时。保留行动点，不跳到下一案。'};
   return {...view,upcoming:{day:now.day,period:now.period,chapter:now.chapter},
     activities:[wake,...view.activities],canSkip:now.canSkip,skipWarning:now.skipWarning,jumpTarget:now.jumpTarget};
 }
@@ -185,7 +189,8 @@ export function activityDraft(view,id){
   if(view.upcoming){
     const {upcoming:from}=view;
     if(id==='skip')return activityDraft({...view,...from,upcoming:null},id);
-    const start='【导演指令：放风/next.'+id+'/'+from.day+'/'+from.period+' 从'+from.chapter+'散庭后回房，舞台已衔接至明早，第'+view.day+'天清晨。';
+    const dawn=from.day===view.day?'天亮':'明早';
+    const start='【导演指令：放风/next.'+id+'/'+from.day+'/'+from.period+' 从'+from.chapter+'散庭后回房，舞台已衔接至'+dawn+'，第'+view.day+'天清晨。';
     if(id==='wake')return start+'只写清晨放风开始时的日常，留给我选择活动，不消耗 AP，不跳案。】';
     const normal=activityDraft({...view,upcoming:null},id);
     return start+normal.slice(normal.indexOf(' ')+1);
@@ -312,7 +317,7 @@ export function jumpToSecond(state) {
   const dossier=readDossier(state.dossier);
   if(state.progress.chapter===second)return state;
   setTime(dossier,Math.max(6,dossier.globals.day),'清晨');
-  return {dossier,book:state.book,progress:{chapter:second,done:[]}};
+  return {...state,dossier,progress:{chapter:second,done:[]}};
 }
 
 // All people involved share the same chapter switch. A disclosed concern
@@ -350,6 +355,21 @@ export function jumpToIncident(state,action){
     if(next===advanced)return state;
     advanced=next;
   }
+  // Preserve the first chapter's off-screen choices when skipping its free
+  // slots. Other new jumps land at the same time the writer was given.
+  if(hasStoryTime(state)){
+    const {chapter,startDay}=advanced.progress;
+    const dossier=readDossier(advanced.dossier);
+    const target=incidentClock(plan.target,{...dossier.globals,startDay},chapter,state.storyTimeVersion);
+    if(!target)return state;
+    let progress=chapter===plan.target?advanced.progress:{chapter:plan.target,done:[]};
+    if(firstChapter(progress))progress=skipFirstDays(dossier,progress);
+    // A cut does not simulate outings, bill AP or roll jealousy for skipped days.
+    Object.assign(dossier.globals,target,{ap:0});
+    if(plan.target===second || plan.target==='Act02_Chapter01')dossier.globals.ritualKnown=true;
+    return {...advanced,dossier,progress};
+  }
+  // Earlier takes retain the relative-day interpretation they were recorded with.
   if(plan.target==='Act01_Chapter03' && advanced.dossier.globals.calendarVersion===1 &&
      (advanced.progress.chapter===second && advanced.progress.done.includes('outcome') ||
       advanced.progress.chapter===plan.target && advanced.progress.startDay)){
@@ -367,13 +387,7 @@ export function jumpToIncident(state,action){
       // A confirmed fast-forward uses precisely the same NPC defaults as
       // waiting each turn. No phantom activity IDs, rewards or character rolls.
       const dossier=readDossier(advanced.dossier);
-      let progress=advanced.progress;
-      while(firstChapter(progress) && dossier.globals.day<=4){
-        const current={progress,dossier};
-        const next=progress.story.phase==='free'?nextSlot(current,{id:'rest'},[]):nextAnchor(current,[]);
-        Object.assign(dossier.globals,{day:next.day,period:next.period,ap:0});
-        progress=next.progress;
-      }
+      const progress=skipFirstDays(dossier,advanced.progress);
       return {...advanced,progress,dossier};
     }
     if(plan.target!==second && plan.target!=='Act02_Chapter01')return advanced;
@@ -389,10 +403,20 @@ export function jumpToIncident(state,action){
   return {...advanced,dossier,progress:{chapter:plan.target,done:[]}};
 }
 
-// Relative days are consumed only inside an explicitly requested jump. Never
+function skipFirstDays(dossier,progress){
+  while(firstChapter(progress) && dossier.globals.day<=4){
+    const current={progress,dossier};
+    const next=progress.story.phase==='free'?nextSlot(current,{id:'rest'},[]):nextAnchor(current,[]);
+    Object.assign(dossier.globals,{day:next.day,period:next.period,ap:0});
+    progress=next.progress;
+  }
+  return progress;
+}
+
+// Relative days are consumed only inside an explicitly requested legacy jump. Never
 // interpret arbitrary dates in normal dialogue or in an old diary as time.
 export function skipTimeStep(state,line){
-  if(line.speaker || line.player || line.thought || state.progress.chapter!==second ||
+  if(hasStoryTime(state) || line.speaker || line.player || line.thought || state.progress.chapter!==second ||
     state.progress.done.some(key=>!key.startsWith('book.')))return state;
   const text=line.text.split(/[。！？]/u).find(part=>/^(?:第二天|翌日|次日|接下来的三天里|直到|转眼到了?|时间滑向)/u.test(part));
   if(!text || /回忆|录音|假如|也许|曾经/.test(text))return state;

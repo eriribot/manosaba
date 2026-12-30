@@ -28,11 +28,33 @@ async function existingFile(root, relative) {
   return file;
 }
 
+// Luker can store the chat in SQLite without a corresponding JSONL file.
+// Bind its catalog to the authenticated request, never to a client-supplied user.
+const listOwnedChats = Symbol('listOwnedChats');
+export function requestDirectories(req, host) {
+  const directories = req.user.directories;
+  if (typeof host?.characters?.listCharacterChats !== 'function') return directories;
+  const owner = host.users?.fromRequest?.(req);
+  if (!owner?.handle || owner.directories?.root !== directories.root) throw reject(403, 'Invalid chat owner');
+  return {
+    ...directories,
+    [listOwnedChats]: avatar => host.characters.listCharacterChats(owner, avatar, {simple:true}),
+  };
+}
+
 async function scope(directories, avatar, chatId) {
   if (!fileName(avatar) || !avatar.endsWith('.png') || !fileName(chatId)) throw reject(400, 'Invalid character or chat');
-  // Resolve only the two expected files under this authenticated account. Never open either.
+  // Retain the existing account and character path checks on both hosts.
   const character = await existingFile(directories.characters, avatar);
   const actualAvatar = path.basename(character);
+  if (directories[listOwnedChats]) {
+    const chats = await directories[listOwnedChats](actualAvatar);
+    if (!Array.isArray(chats) || !chats.some(chat =>
+      chat?.file_id === chatId && chat.file_name === chatId + '.jsonl')) {
+      throw reject(404, 'Character or chat not found');
+    }
+    return [actualAvatar, chatId];
+  }
   const chat = await existingFile(directories.chats, path.join(path.basename(actualAvatar, '.png'), chatId + '.jsonl'));
   return [actualAvatar, path.basename(chat, '.jsonl')];
 }

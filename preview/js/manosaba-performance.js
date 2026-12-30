@@ -506,13 +506,15 @@ export class ScenePerformance {
   async movie(name,opening){
     if(this.seeking||(!opening&&this.instant))return;
     const video=document.createElement('video');video.src='/resource/Movies/'+encodeURIComponent(name)+'.mp4';video.playsInline=true;
+    const level=opening ? this.audio.volume.master*this.audio.volume.bgm : 1;
     if(opening){
       video.dataset.opening=String(opening);
       video.tabIndex=0;
       video.setAttribute('aria-label',opening===2?'二周目片头，点击跳过':'一周目片头，点击跳过');
       video.style.cursor='pointer';
-      video.volume=this.audio.volume.master*this.audio.volume.bgm;
-      video.muted=video.volume===0;
+      // Some mobile players keep volume at 1. Use the game's mute choice directly.
+      video.volume=level;
+      video.muted=level===0;
     }
     video.defaultPlaybackRate=video.playbackRate=storyClock.rate;
     video.preservesPitch=true;
@@ -520,6 +522,7 @@ export class ScenePerformance {
     Object.assign(video.style,{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'contain',background:'black',zIndex:80});
     this.stage.canvas.parentElement.append(video);
     return new Promise(resolve=>{
+      let blocked=false;
       const finish=(played=true)=>{
         if(this.finishMovie!==finish)return;
         this.finishMovie=null;unsubscribe();video.pause();video.removeAttribute('src');video.remove();resolve(played);
@@ -528,27 +531,32 @@ export class ScenePerformance {
         if(this.finishMovie!==finish)return;
         this.diag('影片加载失败 '+name);finish(false);
       };
-      const play=(retryMuted=true)=>video.play().catch(error=>{
-        if(this.finishMovie!==finish)return;
-        if(error.name!=='NotAllowedError'){fail();return;}
-        if(retryMuted){video.muted=true;return play(false);}
-        video.controls=true;
-      });
+      const play=()=>{
+        blocked=false;
+        video.play().catch(error=>{
+          if(this.finishMovie!==finish)return;
+          if(error.name!=='NotAllowedError'){fail();return;}
+          // Keep the intended sound. If the host requires another gesture,
+          // a tap on the picture resumes playback instead of skipping it.
+          blocked=true;
+          video.setAttribute('aria-label','轻触画面播放');
+        });
+      };
       this.finishMovie=finish;video.onended=()=>finish();video.onerror=fail;
       video.onclick=event=>{
         event.stopPropagation();
-        if(!opening&&video.paused)video.play().catch(()=>finish());
+        if(blocked||(!opening&&video.paused))play();
         else finish();
       };
       if(opening){
         video.onkeydown=event=>{
           if(!['Enter',' ','ArrowRight'].includes(event.key))return;
           event.preventDefault();event.stopPropagation();
-          if(!event.repeat)finish();
+          if(!event.repeat)blocked ? play() : finish();
         };
         video.focus({preventScroll:true});
       }
-      void play();
+      play();
     });
   }
   async showTimeline(row,epoch){

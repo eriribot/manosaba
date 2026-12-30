@@ -6,6 +6,7 @@ import {publicPlayer,playerSummary} from './player-state.mjs';
 import {cellContacts,privateGrounds,sanitizeLoreState} from './director-lore.mjs';
 import {nextDisclosure} from './manosaba-trial-disclosures.js';
 import {trialQuestionGuide,trialQuestionNumber} from './manosaba-trial-questions.js';
+import {storyClock,dateLabel,incidentClock} from './manosaba-story-time.js';
 
 const writerRules = [
   '你是《魔裁百破》（《魔法少女的魔女审判》同人互动舞台）的剧情叙述者。玩家决定男主的身份、言行与推理方向，严禁替男主抢说决定性台词或代做推理裁决。',
@@ -127,6 +128,8 @@ export function scenePhase(view) {
 export function floorBaseline(view) {
   view=sceneView(view);
   const result=stageSetting(view,true);
+  const time=openingTime(view);
+  if(time)result.calendarTime=time;
   if(result.caseMode==='查证' && result.casePhase==='搜查')result.investigationVersion=3;
   if(result.caseChapter && (result.casePhase==='审判' || result.caseMode==='庭审')){
     result.trialVersion=1;
@@ -189,8 +192,25 @@ export function bondTrack(cue){
 
 // Redirect the prompt only for a validated player command. The compiler
 // independently resolves the command again from the pinned parent snapshot.
+function openingTime(view){
+  if(view?.firstChapterStart)return {day:1,period:'午后'};
+  if(view?.calendarVersion!==1)return;
+  return storyClock(view.calendarCheckpoint ?? view.calendarTime);
+}
+
 export function requestScene(view){
-  const start=requestOpening(view);
+  let start=requestOpening(view);
+  const parent=openingTime(view);
+  // Time the first line the author is to write, after any local performance.
+  // Never overwrite the pinned parent's clock with the projected destination.
+  let time=parent;
+  if(start?.morning && view.caseDone?.includes('outcome') && start.caseChapter===start.morning.chapter)
+    time=storyClock({day:start.morning.day,period:'清晨'});
+  else if(start?.skipConfirmed)
+    time=incidentClock(start.caseChapter,parent,view.caseChapter);
+  else if(parent && start?.deductionContext && parent.period!=='凌晨')
+    time={day:parent.day,period:'深夜'};
+  if(time || start?.calendarTime)start={...start,calendarTime:time};
   if(!start?.originalCue)return start;
   // An old private visit never becomes a map booking on a retry. Project only
   // the room after the local return, without altering the saved opening.
@@ -252,7 +272,7 @@ function requestOpening(view){
     return {...reached,casePhase:'日常',caseMode:'日常',caseCanOpen:false,caseDebateActive:false,
       stageMode:'日常',trialCase:undefined,reenact:undefined,caseStill:undefined,stat_data:undefined,
       ...(leaving && {scene:'会客厅',background:'会客厅',cast:[],placements:[],music:'无',shot:undefined,speaker:'',text:'',choices:[]}),
-      chapterContext:{focus:'',cue:'已经散庭。留在当晚，接住玩家的行动，写在场的人怎么收拾东西、道别或陪伴彼此。让这件小事落定，不用追问下一步。'}};
+      chapterContext:{focus:'',cue:'已经散庭。留在'+(openingTime(reached)?.period==='凌晨'?'凌晨':'当晚')+'，接住玩家的行动，写在场的人怎么收拾东西、道别或陪伴彼此。让这件小事落定，不用追问下一步。'}};
   }
   if(reached?.companionRoute)return {...reached,casePrevented:true,casePhase:'日常',caseMode:'日常'};
   // Only the two requests get this phase. The parent MVU stays at the opening.
@@ -265,8 +285,8 @@ function requestOpening(view){
 // The requested stop is the first public beat, never the perpetrator or a
 // trial solution. Names are supplied only after the explicit confirmation.
 const jumpBrief={
-  Act01_Chapter01:'快进至第5天清晨。在地下过道的4号牢房门口发现诺亚。先写亲眼看见她仰躺在白漆中，一动不动。另起一段，写在场的人如何确认她已死亡。写到等候集合广播就停，搜查留给玩家。',
-  Act01_Chapter02:'简述会合与热气球计划，写到惩罚室发现米莉亚、确认遇害、安安发现手机、艾玛拾起，听到集合广播。',
+  Act01_Chapter01:'在地下过道的4号牢房门口发现诺亚。先写亲眼看见她仰躺在白漆中，一动不动。另起一段，写在场的人如何确认她已死亡。写到等候集合广播就停，搜查留给玩家。',
+  Act01_Chapter02:'会合与热气球计划只作回顾，写到惩罚室发现米莉亚、确认遇害、安安发现手机、艾玛拾起，听到集合广播。',
   Act01_Chapter03:'抵达招待所火场，发现汉娜的遗体，听到集合广播。',
   Act01_Chapter04:'先写广播召集大家到审判庭，另起一段写发现亚里沙的遗体，等待宣布调查安排。',
   Act01_Chapter05:'在审判庭发现奈叶香的遗体，等待宣布调查安排。',
@@ -300,7 +320,7 @@ export function postVerdictGuide(view,track){
   // the next request this map. Earlier recordings can have shorter cuts.
   if(!track || view.verdictHandoff!==true || !view.caseDone?.includes('outcome') || view.casePrevented ||
       view.morning || view.skipConfirmed || view.originalCue || view.deductionContext)return;
-  return '刚刚散庭，从会客厅的当晚接戏。以下是原作顺序，仅回顾已演出的部分，角色只知道自己在场时的见闻。\n'+trackGuide(track);
+  return '刚刚散庭，从会客厅的'+(view.calendarTime?.period==='凌晨'?'凌晨':'当晚')+'接戏。以下是原作顺序，仅回顾已演出的部分，角色只知道自己在场时的见闻。\n'+trackGuide(track);
 }
 // The survivor map and the trial share pages, never the survivor's reward.
 export function courtMemoryGuide(view){
@@ -463,9 +483,29 @@ function mieReceiptGuide(dual,bond){
   ].join('\n');
 }
 
+function timeGuide(view){
+  const time=storyClock(view?.calendarTime);
+  if(!time)return '';
+  const {day,period}=time;
+  let guide='【舞台时间】第'+day+'天'+period+'，'+dateLabel(day)+'。从此刻接写，不报公元年份。约定、证词和旧表格不能改变现在的时间，只按本楼安排跨时段。';
+  if(view.caseChapter==='Act02_Chapter03' && !view.casePrevented && view.caseDone?.includes('announce') &&
+      !view.caseDone.includes('summon') && !view.caseDone.includes('outcome'))
+    guide+='召集与投票仍在当夜。拘禁结束、看守带人到庭时才进入次日清晨。';
+  if(view.caseChapter==='Act02_Chapter02' && !view.casePrevented){
+    // Never reveal the plan, a victim or an unreached time check in a daily scene.
+    if(view.skipConfirmed)guide+='目击发生在午后、15:00之前。周一早晨只作前情。';
+    if(view.handbook?.Rule?.[1]===1 && (view.skipConfirmed || view.caseDone?.includes('book.Adv10.106') ||
+      view.caseDone?.includes('discovery')))guide+='狱规写明焚烧炉每周一15:00自动启动。';
+  }
+  return guide;
+}
+
 export function visibleWriterContext(view, dual, playerText='',host) {
+  const opening=requestScene(view);
+  const time=timeGuide(opening);
   if(view?.caseMode==='查证' && view.casePhase==='搜查' && view.investigationBrief){
     return ['【分头搜查 · 本案简报】',
+      ...(time?[time]:[]),
       '大家已经分头查完下列地点。以本次核对结果为准，只写一段简短的会合交流。保留事实来源、疑问与不确定性。',
       '男主留在当前地点，其他人可当面或通过手机发回记录。不另设集合地点，不切换场景。',
       '只写 3 至 5 句，总计不超过 180 字。用在场且存活的少女本名加中文冒号说话，旁白单独一行。可由不同人交接，不能让死者发言或让男主代答。',
@@ -473,7 +513,6 @@ export function visibleWriterContext(view, dual, playerText='',host) {
       '本楼不给关系、五维或任何数值，不写选项、演出指令、StoryEvent、平行剧情、状态栏与建议。仅输出简报正文。',
       '【本分支可汇报的事实】',view.investigationBrief].join('\n');
   }
-  const opening=requestScene(view);
   const current=opening?.soloReturn && opening.chapterContext?.focus==='Adv06' &&
       opening.chapterContext.variant!=='toDinner' && cellContacts(playerText).length
     ? {...opening,cellContact:true} : opening;
@@ -494,7 +533,7 @@ export function visibleWriterContext(view, dual, playerText='',host) {
         solo:current.soloReturn && !current.cellContact && current.chapterContext?.variant!=='toDinner',
         axesOnly:current.startQuestioning || current.testimonyContext || current.deductionContext
       });
-  const prompt=writerInstructions(current,dual,bond,interactive,mie,playerText)+(social?'\n'+social:'')+(memory?'\n'+memory:'')+(saved?
+  const prompt=writerInstructions(current,dual,bond,interactive,mie,playerText)+(time?'\n'+time:'')+(social?'\n'+social:'')+(memory?'\n'+memory:'')+(saved?
     '\n本局城崎诺亚和莲见蕾雅都活着。先前若有人说诺亚已死或蕾雅受刑，以本局生还事实为准。':'');
   const report=progressGuide(current,playerText);
   if(mie){
@@ -629,10 +668,16 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
   // action still starts in the room where the player last stopped reading.
   const room=site?'':short(view?.background)||short(view?.scene);
   if(jump){
-    lines.push('【已确认快进】'+jump,
+    const time=view.calendarTime;
+    const when=time?'快进至第'+time.day+'天'+time.period+'。':view.caseChapter==='Act01_Chapter01'?'快进至第5天清晨。':'';
+    lines.push('【已确认快进】'+when+jump,
       '沿用本分支的人物状态和玩家改写的现场。略过已化解的事件，不补写缺席人物的结局。涉及死讯时，目击和确认分段写。');
   }else if(!bond && view?.calendarVersion===1){
-    const hint=short(view.calendarHint,300);
+    // A pre-update receipt may still contain an old day prefix. Retain the
+    // action instructions but never let that prefix compete with the clock.
+    const raw=short(view.calendarHint,300);
+    const hint=view.calendarTime?raw.replace(/^第\d+天[\u4e00-\u9fff]{2}(?=[。，])/u,
+      '第'+view.calendarTime.day+'天'+view.calendarTime.period):raw;
     if(hint || room)lines.push('【本楼现场】'+hint+(room?'从'+room+'接写。':''));
     if(phase==='日常')
       lines.push('表格和回忆里的时间、地点、在场人物只说明当时的情况。保留约定，等实际赴约再写见面。可略写过程，只按本楼明确的安排跨时段。');

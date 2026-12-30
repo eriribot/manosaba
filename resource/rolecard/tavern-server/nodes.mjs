@@ -1,6 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {compileAiFloor,reachedCaseState,rememberGreetingPlayer,settleAiFloorDossier,projectBondGrowth} from '../../../preview/js/manosaba-ai-compiler.js';
 import {calendarCheckpoint,chosenActivity,recoverBookedOuting,narrativeStep,startCalendar} from '../../../preview/js/manosaba-calendar.js';
+import {storyClock,storyTimeVersion} from '../../../preview/js/manosaba-story-time.js';
 import {beginFirstChapter} from '../../../preview/js/manosaba-first-chapter.js';
 import {loungeHandbook,nativeCaseHandoff} from '../../../preview/js/manosaba-case-events.js';
 import {chosenInvestigation} from '../../../preview/js/manosaba-investigation.js';
@@ -129,6 +130,10 @@ function verifyCalendar(db,room,node,beat,request,resume){
       ? reachedCaseState(snapshot(db,room,node),beat ?? -1) : undefined;
     if(requestsJump(original))verifyJump(reached,original);
     const verified=verifiedOpening(reached);
+    // Older sibling receipts lack a numeric time. Rebuild it from the original
+    // parent beat, not the candidate currently on screen or its mirror.
+    const time=storyClock(calendarCheckpoint(reached || {}));
+    if(time)verified.calendarTime=time;
     if(original?.baseline?.investigationMode==='brief'){
       const plan=investigationPlan(reached,original.playerTurn?.text);
       if(plan?.mode!=='brief')throw fail(412,'This report no longer matches the parent investigation');
@@ -525,6 +530,8 @@ function commit(db, room, body) {
   // bookmark or forging a model tag must never retrofit the clock.
   const begin=grant && floor.baseline?.firstChapterStart===true && !base?.aiFloor;
   const save = {format:2,mode:'stage',nodeId:replyKey,aiFloor:floor,aiBeat:0,rosterRevision,eventVersion:1,handbookRevision:2,memoryVersion:2,
+    // Time cues are immutable per take. Old bookmarks still run the old clock.
+    storyTimeVersion,
     // An older client still promises single-target free input. Pin that layout.
     ...(reached.progress?.done?.includes('investigate') && {investigationRevision:scoped?3:2}),
     ...(sweep?.mode==='skip' && {aiBeat:1,aiDialogueVersion:1}),

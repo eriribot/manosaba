@@ -88,8 +88,27 @@ html[data-manosaba-sideways] > body {
 html[data-manosaba-sideways] body:has(#chat[data-manosaba-stage]) :is(#sheld,#top-settings-holder,#top-bar) {
   width:100%!important;max-width:100%;
 }
+/* ST caps its composer at the unrotated width. Use the rotated chat's width,
+   and share a line only when this card's installer is the sole quick reply.
+   Other scripts and players' quick replies keep the host's wrapping layout. */
+html[data-manosaba-sideways] #form_sheld #send_form {max-width:100%}
+#manosaba-local-stage[data-manosaba-phone] ~ #form_sheld #send_form:has(
+  > #qr--bar > #script_container_51bd6abb-9101-4e18-bd0f-003bba98a390:only-child > .qr--button:only-child
+) {
+  & > #qr--bar {order:26;width:auto;padding-inline:6px;opacity:1;transition:none}
+  & > #nonQRFormItems {flex:1 1 20rem;min-width:0}
+}
 html[data-manosaba-sideways] body #top-settings-holder .drawer-content {
   width:100%!important;max-width:100%;max-height:calc(100dvw - var(--topBarBlockSize))!important;
+}
+
+/* A modal in the browser top layer does not inherit the body's rotation.
+   Match the visible phone viewport, leaving other Tavern dialogs untouched. */
+html[data-manosaba-sideways] #manosaba-service-panel:modal {
+  inset:calc(var(--ma-window-top) + var(--ma-window-length) / 2) auto auto 50%!important;
+  margin:0!important;transform:translate(-50%,-50%) rotate(90deg);
+  width:min(var(--ms-panel-width,464px),calc(var(--ma-window-length) - 24px))!important;max-width:none;
+  max-height:calc(100dvw - 20px)!important;
 }
 
 /* In true landscape some Android IMEs leave only one line of browser content. */

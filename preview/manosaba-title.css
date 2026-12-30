@@ -1,7 +1,7 @@
 #cover.manosaba-title {
   display: block;
   overflow: hidden;
-  background: #000;
+  background: #000 center / cover no-repeat;
   isolation: isolate;
 }
 #cover.manosaba-title img {
@@ -22,15 +22,16 @@
 }
 #cover.manosaba-title .mt-background {
   object-fit: cover;
-  animation: mt-focus 2.7s cubic-bezier(.25,.46,.45,.94) both;
+  animation: mt-focus 2.7s cubic-bezier(.25,.46,.45,.94);
 }
 #cover.manosaba-title .mt-curtain {
   background: #000;
   pointer-events: none;
-  animation: mt-open 1.8s ease-out both;
+  opacity: 0;
+  animation: mt-open 1.8s ease-out;
 }
 #cover.manosaba-title .mt-wrapper {
-  animation: mt-show 1.5s ease-out 3s both;
+  animation: mt-show 1.5s ease-out 3s backwards;
 }
 #cover.manosaba-title .mt-logo {
   left: 58.45703125%;
@@ -100,8 +101,8 @@
   to { opacity: 1; visibility: visible; }
 }
 #cover.manosaba-title.mt-revealed .mt-wrapper,
-#cover.manosaba-title.mt-revealed .mt-background,
-#cover.manosaba-title.mt-revealed .mt-curtain { animation-duration: .001s; animation-delay: 0s; }
+#cover.manosaba-title.mt-revealed .mt-background { animation: none; }
+#cover.manosaba-title.mt-revealed .mt-curtain { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #cover.manosaba-title .mt-wrapper,
   #cover.manosaba-title .mt-background,

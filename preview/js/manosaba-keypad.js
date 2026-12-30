@@ -244,8 +244,10 @@ function bindKeypad(fields, host, dictionaryUrl) {
     }
     // The original field retains native selection, long-press paste and its
     // caret. Open after click so this tap cannot also press a newly shown key.
-    field.addEventListener('click',() => {
-      if (field.readOnly || field.disabled) return;
+    field.addEventListener('click',event => {
+      // SillyTavern clicks the composer while loading a chat. Only a player
+      // tap or the explicit edit-draft event below should open our keyboard.
+      if ((chat && !event.isTrusted) || field.readOnly || field.disabled) return;
       selectField();
       if (pad.hidden) void open();
       else readCaret();

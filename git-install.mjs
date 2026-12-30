@@ -1,0 +1,93 @@
+// 由构建器注入固定仓库信息。聊天、卡片数据及输入框不能指定要执行的代码来源。
+export function createGitInstall(win, git, windows) {
+  const name='third-party/manosaba';
+  const local=['localhost','127.0.0.1','[::1]'].includes(win.location.hostname);
+  const fail=message=>{throw Object.assign(Error(message),{installHint:message});};
+  const ctx=()=>win.SillyTavern.getContext();
+  async function request(path, data, timeout=10000) {
+    const result=await win.fetch(path,{
+      credentials:'same-origin',cache:'no-store',redirect:'error',signal:win.AbortSignal.timeout(timeout),
+      ...(data && {method:'POST',headers:{...ctx().getRequestHeaders(),'Content-Type':'application/json'},body:JSON.stringify(data)}),
+    });
+    if(result.status===401 || result.status===403)fail('请使用本机酒馆的管理员账号登录后重试。');
+    if(result.status===409)fail('已存在同名目录，文件未覆盖。请先重新检查安装状态。');
+    if(!result.ok)fail(data && path.endsWith('/install')
+      ? '酒馆从 Git 安装失败。请检查主机能否连接 GitHub、仓库是否已发布，再点「重新检查」。'
+      : '酒馆没有提供可用的扩展管理接口。请核对宿主版本与账号权限。');
+    return result.json();
+  }
+  const same=(a,b)=>['url','branch','version','revision','sha256','planSha256'].every(k=>a?.[k]===b[k]);
+  function validate(meta) {
+    const published=meta?.manosaba;
+    // 同一角色卡版本允许制作人后续发布更高修订。不能接受同版异包、指定其他来源或回退。
+    const newer=published?.version===git.version && published.url===git.url && published.branch===git.branch &&
+      Number.isSafeInteger(published.revision) && published.revision>git.revision &&
+      [published.sha256,published.planSha256].every(s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s));
+    if(meta?.js!=='git-installer.js' || (!same(published,git) && !newer)) {
+      fail('Git 安装器与本卡版本不同。请核对发行版本，已装扩展可在扩展设置中打开「魔裁百破 · 服务安装器」。');
+    }
+    return published;
+  }
+  async function officialRelease() {
+    const source=await win.fetch('https://raw.githubusercontent.com/eriribot/manosaba/main/manifest.json',{
+      credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:win.AbortSignal.timeout(15000),
+    });
+    if(!source.ok)fail('尚未读到服务安装清单。请核对网络和发布状态，没有安装旧版。');
+    return validate(await source.json());
+  }
+  async function status() {
+    if (win.top!==win) return {kind:'remote'};
+    const [version,me]=await Promise.all([request('/version'),request('/api/users/me')]);
+    if(!me?.admin || typeof me.handle!=='string' || !me.handle) return {kind:'remote'};
+    const who={handle:me.handle,version:version.pkgVersion};
+    if (version.lukerVersion || version.agent?.startsWith('Luker:')) {
+      const state=await request('/api/users/plugins/list',{});
+      if(!state?.ok || !Array.isArray(state.plugins) || typeof state.enabled!=='boolean') {
+        fail('请在 Luker 的管理员面板检查「后端 → 服务端插件」。');
+      }
+      const existing=state.plugins.find(p=>p.directory?.toLowerCase()==='manosaba');
+      const others=state.plugins.filter(p=>p!==existing).map(p=>p.directory);
+      return {...who,kind:'luker',installed:!!existing,enabled:state.enabled,others};
+    }
+    if(!local || !version.agent?.startsWith('SillyTavern:'))return {kind:'remote'};
+    const [major,minor,patch]=String(who.version).split('.').map(Number);
+    if (!(major>1 || major===1 && (minor>19 || minor===19 && patch>=1))) fail('请先把酒馆更新到 1.19.1 或更高版本。');
+    const android=/Android/i.test(win.navigator.userAgentData?.platform || win.navigator.userAgent);
+    const kind=windows ? 'windows' : android ? 'termux' : 'other';
+    if(kind==='other')return {...who,kind};
+    const extensions=await request('/api/extensions/discover');
+    if(!Array.isArray(extensions))fail('无法读取当前账号的扩展列表。');
+    const found=extensions.find(e=>e.name?.toLowerCase()===name);
+    if(found) {
+      if(found.type!=='local') fail('检测到全局同名扩展，请先由服主核对，未做改动。');
+      const installed=validate(await request('/scripts/extensions/'+name+'/manifest.json'));
+      if(!same(installed,git) && !same(installed,await officialRelease()))fail('安装器与发布清单不一致，请核对版本。');
+      who.release=installed;
+    }
+    return {...who,kind,installed:!!found};
+  }
+  async function installGit(who,active) {
+    const latest=await status();
+    if(!active() || latest.kind!==who.kind || latest.handle!==who.handle || latest.version!==who.version ||
+       latest.enabled!==who.enabled || JSON.stringify(latest.others)!==JSON.stringify(who.others)) {
+      fail('酒馆、角色或账号已切换，请重新检查。');
+    }
+    if(latest.installed) return latest;
+    if(latest.kind==='luker') {
+      // Luker 2.11 只支持仓库默认分支。未发布、走错分支时不能把旧服务装进 plugins。
+      if(git.branch!=='main')fail('Luker 的服务管理器只能安装正式主分支，请等待发布。');
+      await officialRelease();
+      if(!active())return;
+      const result=await request('/api/users/plugins/install',{repoUrl:git.url},180000);
+      if(!result?.ok || result.plugin?.directory!=='manosaba')fail('未能确认 Luker 的安装结果，请重新检查。');
+    } else if(latest.kind==='windows' || latest.kind==='termux') {
+      const result=await request('/api/extensions/install',{url:git.url,global:false,branch:git.branch},180000);
+      if(result?.folderName!=='manosaba')fail('酒馆返回的扩展目录与预期不同，请重新检查。');
+    } else fail('请在运行酒馆的设备上安装。');
+    if(!active())return;
+    const ready=await status();
+    if(!ready.installed || ready.kind!==who.kind || ready.handle!==who.handle)fail('未能在原账号确认安装，请重新检查。');
+    return ready;
+  }
+  return {git,status,installGit,choose:windows?.choose,inspect:windows?.inspect};
+}

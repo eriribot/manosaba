@@ -80,9 +80,16 @@
       setLoadAvailable(enabled) { loadButton.disabled = !enabled || typeof actions.load !== 'function'; },
       get act() { return act; },
       show(nextAct = act) {
+        // Returning from the story must not depend on a hidden image restarting
+        // its focus animation or the black curtain finishing on a new layer.
         act = nextAct;
-        background.src = art + 'Background/Background_' + act + '.png';
-        cover.classList.remove('mt-revealed');
+        const file = 'Background/Background_' + act;
+        const src = art + file + '.png';
+        if (background.getAttribute('src') !== src || (background.complete && !background.naturalWidth)) {
+          background.src = src;
+        }
+        cover.style.backgroundImage = url(file);
+        cover.classList.add('mt-revealed');
         cover.hidden = false;
       }
     };

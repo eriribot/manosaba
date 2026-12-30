@@ -327,7 +327,7 @@
     <button id="ma-history" type="button" aria-haspopup="dialog" aria-controls="ma-ledger" hidden>楼层记录</button>
     <button id="ma-retry-director" type="button" title="只补本楼表情，成功后从第一句重播" hidden>重试副导演</button>
     <button id="ma-retry" type="button" hidden>重新连接</button>
-    <button id="ma-resources" type="button" hidden>安装与资源</button>
+    <button id="ma-resources" type="button" aria-haspopup="dialog" hidden>安装与资源</button>
     <output id="ma-status" role="status" aria-live="polite">正在连接当前聊天的服务器存档…</output>
   </div>
 </section>
@@ -338,7 +338,13 @@
   const expand = document.querySelector('#ma-expand');
   const retry = document.querySelector('#ma-retry');
   const resources = document.querySelector('#ma-resources');
-  resources.onclick=()=>window.parent.manosabaService?.open();
+  resources.onclick=async()=>{
+    // 资源面板在酒馆主窗口中。先收起遮住主窗口的全屏层，保留正在运行的舞台。
+    if (closeHandheld) await closeHandheld();
+    if (document.fullscreenElement) await document.exitFullscreen();
+    closePopover?.();
+    if (window.getManosabaSession()) void window.parent.manosabaService?.open();
+  };
   const status = document.querySelector('#ma-status');
   const shell = document.querySelector('.ma-card');
   const waitOverlay = document.querySelector('#ma-wait');
@@ -1004,19 +1010,19 @@
         retryConnection('酒馆拒绝了当前访问（HTTP 403）。账号获得权限后会自动重连。',15000);
         return;
       }
+      // Luker 原生扩展不依赖酒馆助手的快捷按钮。资源就绪后也要能回到管理面板。
+      const panel = window.parent.manosabaService;
+      resources.hidden = typeof panel?.open !== 'function' || panel.available?.() === false;
       if (response.status === 404) {
-        resources.hidden=!window.parent.manosabaService;
         retryConnection('尚未连接舞台服务。自建酒馆可用卡内「下载服务扩展」或完整包安装，连接他人酒馆请联系服主。这里会继续重连。',5000);
         return;
       }
       if (response.status === 503 && (await response.clone().json().catch(() => null))?.plugin === 'manosaba') {
-        resources.hidden=!window.parent.manosabaService;
-        retryConnection('已找到魔裁服务，资源尚未就绪。请服主在程序目录核对配套资源，安装后重启酒馆。',10000);
+        retryConnection('已找到魔裁服务，资源尚未就绪。请在「安装与资源」导入或下载配套资源，完成后自动重连。',10000);
         return;
       }
       if (!response.ok) throw new Error('HTTP '+response.status);
       const service = await response.json().catch(() => null);
-      resources.hidden=true;
       if (service?.version !== 1 || service.storage !== 'chat') {
         retryConnection('酒馆返回了不兼容的舞台接口。请核对资源包版本，更新后会自动重连。',15000);
         return;
@@ -1051,6 +1057,13 @@
   let lastGuidance='';
   function floorGuidance(context){
     if(!retryDirector.hidden)return '本楼先按正文播放。补好表情后会从第一句重播。';
+    if(context.calendarLabel){
+      const time=context.calendarLabel;
+      if(context.timeConflict)return '旁白报时有出入，当前为'+time+'。';
+      const hint=context.caseMode==='查证'?'读完后打开查证地图。':
+        context.caseMode==='庭审'?'按庭审提示行动。':context.caseDone?.includes('outcome')?'已经散庭，可查看安排。':'输入回应继续剧情。';
+      return time+'　'+hint;
+    }
     if(context.caseMode==='查证')return '读完现场剧情后，在地图选择查证地点。';
     if(context.caseMode==='庭审')return '请按庭审提示选择下一步行动。';
     if(context.caseMode==='日常' && context.caseDone?.includes('outcome'))return '已经散庭，可以打开手机查看接下来的安排。';

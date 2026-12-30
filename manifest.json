@@ -1,0 +1,20 @@
+{
+  "display_name": "魔裁百破 · 服务安装器",
+  "author": "魔裁百破",
+  "version": "2.26.3",
+  "js": "git-installer.js",
+  "loading_order": 95,
+  "minimum_client_version": "1.19.1",
+  "auto_update": false,
+  "hooks": {
+    "install": "onInstall"
+  },
+  "manosaba": {
+    "url": "https://github.com/eriribot/manosaba.git",
+    "branch": "main",
+    "version": "2.26.3",
+    "revision": 13,
+    "sha256": "2d61691108b3cb6a4a70536a4421f1d2f5ee0bb5696e3a1883b065effd9e6d6b",
+    "planSha256": "517e6b339435cff8cba99dc757ed0ea364abf864376bbdd1b2fbc82add52b712"
+  }
+}

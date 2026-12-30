@@ -155,7 +155,7 @@ export async function editPlayerProfile({root, initial, persona, act = 1, onSave
     dialog.setAttribute('aria-busy', 'true');
     status.textContent = persona ? '正在切换酒馆身份…' : '正在保存…';
     try {
-      await onSave(personaName ? {...draft,sourcePersonaName:personaName} : draft);
+      await onSave(personaName ? {...draft,sourcePersonaName:personaName} : draft,startAt);
       result = {...draft,replay:false,...(startAt ? {startAt} : {})};
       dialog.close();
     } catch (error) {

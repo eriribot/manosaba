@@ -4,6 +4,7 @@ import {priorTrialQuestions} from './manosaba-trial-questions.js';
 import {actorId, actorNames, caseCueCandidates, trialCases, trialCaseClues, trialCaseName} from './manosaba-ai-protocol.js';
 import {caseTextMatches,evidencePhaseMatches,sceneEvents,stillCompatible} from './manosaba-case-cues.js';
 import {freeTimeView} from './manosaba-calendar.js';
+import {hasStoryTime,hearingClock,incidentDue} from './manosaba-story-time.js';
 import {chapterCaption} from './manosaba-first-chapter.js';
 import {loungeTitle} from './manosaba-lounge.js';
 import {nativeInvestigationVisits} from './manosaba-investigation.js';
@@ -386,6 +387,9 @@ export function reachCaseEvent(state,{chapter,key,suppressStill}) {
   const done=state.progress.chapter===chapter ? state.progress.done : [];
   if(done.includes(key) || pair[1].requires.some(k=>!done.includes(k)))return state;
   let {dossier,book}=state;
+  const dated=hasStoryTime(state) && dossier?.globals?.calendarVersion===1;
+  if(dated && (key==='sighting' || key==='discovery' && !done.includes('sighting')) &&
+     !incidentDue(chapter,dossier.globals))return state;
   if(key==='rescue'){
     dossier=readDossier(dossier);
     if(!commitDossierEvent(dossier,'case/'+chapter+'/rescue',[{action:'prevent',options:{caseId:chapter}}]).applied)return state;
@@ -409,16 +413,18 @@ export function reachCaseEvent(state,{chapter,key,suppressStill}) {
   }
   if(suppressStill && /^(sighting|discovery)/u.test(key))progress.divergent=true;
   if(key==='rescue' || /^(sighting|discovery)/u.test(key))delete progress.confided;
-  // The first trial starts at dusk and finishes after curfew. These are
-  // procedural times, not extra outings or opportunities to award AP.
-  if(chapter==='Act01_Chapter01' && progress.story && ['discovery','summon','outcome'].includes(key)){
+  const firstCase=chapter==='Act01_Chapter01' && progress.story && ['discovery','summon','outcome'].includes(key);
+  if(firstCase)
+    progress.story={...progress.story,phase:'case'};
+  // Clock cues never grant outings or change a character. A night ends at
+  // the bell or the reached conclusion, not when a later event is announced.
+  if(dated){
+    const time=key==='discovery' || key==='sighting'?{}:hearingClock(chapter,key,dossier.globals,state.storyTimeVersion);
+    if(time)dossier={...dossier,globals:{...dossier.globals,...time,ap:0}};
+  }else if(firstCase){
     const period=({discovery:'清晨',summon:'傍晚',outcome:'深夜'})[key];
     dossier={...dossier,globals:{...dossier.globals,day:5,period,ap:0}};
-    progress.story={...progress.story,phase:'case'};
-  }
-  // AnAn's vote and phone confirmation still take place in court. Curfew
-  // starts only when the execution is over, preserving this branch's day.
-  if(chapter==='Act01_Chapter02' && key==='outcome' && dossier?.globals?.calendarVersion===1){
+  }else if(chapter==='Act01_Chapter02' && key==='outcome' && dossier?.globals?.calendarVersion===1){
     dossier={...dossier,globals:{...dossier.globals,period:'深夜',ap:0}};
   }
   return {...state,progress,dossier,book};

@@ -2,6 +2,7 @@ import {publicPlayer} from './player-state.mjs';
 import {plain,writableScene,sceneFields,baipoRecord,publishVariables} from './baipo-variables.mjs';
 import {playerActionText} from './stage-choice.mjs';
 import {syncFreshInvestigation} from './investigation-memory.mjs';
+import {dateLabel} from './manosaba-story-time.js';
 import {bondMap} from './manosaba-verdict-map.js';
 import {loungeBrief,supperBrief,overnightBrief} from './manosaba-lounge.js';
 // Message indexes and swipe indexes can both change. SillyTavern persists extra on each swipe.
@@ -369,6 +370,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
             idle() && !generation && !restoring && !working.size;
           void syncFreshInvestigation({room,chat,message,report,current},()=>globalThis.AutoCardUpdaterAPI)
             .catch(()=>'failed').then(status=>{
+              if(current() && status==='clockMismatch')
+                notify('warning','查证已保存。上一条 ACU 纪要的时间与查证时的'+dateLabel(report.clock.day)+' '+report.clock.period+'不符，未追加纪要。');
               if(current() && ['failed','deferred'].includes(status))notify('warning','查证已保存。ACU 纪要未能确认，请在表格中核对。');
               if(freshReport===claim)freshReport=undefined;
             });
@@ -420,7 +423,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         // rescue, hearing or evidence. Do not inherit those from the screen.
         stat_data:shared.stat_data,playerState:shared.playerState,stageMode:shared.stageMode,playthrough:shared.playthrough,
         nodeId:shared.nodeId,caseBeat:shared.caseBeat,courtReadLimit:shared.courtReadLimit,appleCustody:shared.appleCustody,playerIdentity:shared.playerIdentity,
-        calendarVersion:shared.calendarVersion,calendarHint:shared.calendarHint,calendarCheckpoint:undefined,handbook:shared.handbook,
+        calendarVersion:shared.calendarVersion,calendarHint:shared.calendarHint,calendarTime:shared.calendarTime,
+        calendarCheckpoint:undefined,handbook:shared.handbook,
         // The server pins the opening (including the event dialect) for all
         // siblings and edits. Never borrow a later page's relationship state.
         loreState:shared.loreState,relationships:undefined,relationshipMemories:undefined,legacySocial:shared.socialVersion!==1,
@@ -544,7 +548,11 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         if(run.baseline.investigationContext)return {...opening,appending,investigationContext:run.baseline.investigationContext};
         const confirmed=confirmsJump(opening,requestText);
         if(confirmed)run.baseline.skipConfirmed=true;
-        if(run.baseline.firstChapterStart)return {...opening,chapterContext:run.baseline.chapterContext || loungeBrief(1)};
+        // A player can type on the title screen before a playable chapter
+        // exists. The greeting baseline already authenticated that opening.
+        if(run.baseline.firstChapterStart)return {...opening,firstChapterStart:true,
+          caseChapter:'Act01_Chapter01',casePhase:'日常',caseMode:'日常',playthrough:1,
+          chapterContext:run.baseline.chapterContext || loungeBrief(1)};
         if(run.baseline.chapterContext && !confirmed)return {...opening,chapterContext:run.baseline.chapterContext};
         return confirmed?{...opening,skipConfirmed:true}:opening;
       };
@@ -646,6 +654,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       if (writerDirty) {
         const mergedView = result.playerProfile ? {...view, playerProfile: result.playerProfile} : view;
         writerSource=sibling ? writerContextFor(mergedView, run.baseline) : mergedView;
+        if(forkParentId && result.calendarTime)
+          writerSource={...writerSource,calendarTime:result.calendarTime};
         // Only this writer request sees exchanges from the verified parent.
         // Never persist them in a baseline or send them to the director.
         if(guarded && !appending && result.relationshipMemories)

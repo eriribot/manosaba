@@ -51,11 +51,16 @@ async function readAt(file, position, size) {
   return result;
 }
 
-export function createBundleReader(root, mediaRoot = root) {
+export function createBundleReader(root, mediaRoot = root, options = {}) {
+  const defaultGlobalVoices = process.platform === 'win32'
+    ? path.join(process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local'), 'Manosaba', 'voices')
+    : path.join(process.env.HOME || '', '.local', 'share', 'manosaba', 'voices');
   const directories = [
-    process.env.MANOSABA_VOICE_DIR && path.resolve(root,process.env.MANOSABA_VOICE_DIR),
-    path.join(root,'manosaba-voices'),
-    path.join(root,'manosaba_game','manosaba_Data','StreamingAssets','aa','StandaloneWindows64'),
+    ...(Array.isArray(options.voiceDirs) ? options.voiceDirs : []),
+    process.env.MANOSABA_VOICE_DIR && path.resolve(root, process.env.MANOSABA_VOICE_DIR),
+    defaultGlobalVoices,
+    path.join(root, 'manosaba-voices'),
+    path.join(root, 'manosaba_game', 'manosaba_Data', 'StreamingAssets', 'aa', 'StandaloneWindows64'),
   ].filter(Boolean);
   const verified = new Map();
   let catalog, setups;

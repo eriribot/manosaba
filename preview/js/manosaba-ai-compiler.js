@@ -10,6 +10,7 @@ import {mieStatusEvents} from './manosaba-mie-status.js';
 import {contextualFaceRows,recoverBondFace} from './manosaba-floor-faces.js';
 import {testimonyRows} from './manosaba-floor-testimony.js';
 import {caseCandidatesForBeat,caseEventStage,courtStatus,openingCaseProgress,reachCaseEvent} from './manosaba-case-events.js';
+import {hasStoryTime} from './manosaba-story-time.js';
 import {chosenActivity,finishActivity,finishAnchor,finishBondMemory,availableBond,freeTimeView,jumpToSecond,jumpToIncident,relationshipStep,narrativeStep,skipTimeStep,startCalendar,enterTime} from './manosaba-calendar.js';
 import {reachesSleep,tourPage,tourStep,tourTitles,permitsDailyPage,paintingReceipt} from './manosaba-scripted-days.js';
 import {firstChapter,sceneWait,atNoahDoor,observedCare,careAnswer,heardCare,acceptedOuting,contactAt,readCellRules,settleCellRulesReport,reachedEveningAnchor,
@@ -1669,7 +1670,10 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       stage.clearCaseStill();
       dialogue('',sweep.receipt.text);
       const beat=lines.length-1;
-      lines[beat].investigationReport={notes:sweep.notes,mode:sweep.mode};
+      // Bind the summary to its receipt beat. The next page may already
+      // be the evening (or midnight) summons by the time ACU becomes ready.
+      const {day,period}=next.dossier.globals;
+      lines[beat].investigationReport={notes:sweep.notes,mode:sweep.mode,clock:{day,period}};
       for(const marker of markers)caseTimeline.push({beat,marker,state:next});
       recordState(next,beat);
     }else dialogue('','尚缺必要记录，请先返回地图核对。');
@@ -1724,6 +1728,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
 export function caseOpeningForSave(save) {
   const baseline=save.aiFloor?.baseline;
   return {progress:recoverLounge(openingCaseProgress(save,baseline),baseline),book:save.aiBook || {},dossier:save.aiDossier,
+    ...(hasStoryTime(save) && {storyTimeVersion:save.storyTimeVersion}),
     ...(save.storyEventOnly===true && {storyEventOnly:true}),
     ...(save.relationshipVersion===1 && {relationshipVersion:1}),
     // Match floorBaseline's playable chapter boundary. A pre-chapter

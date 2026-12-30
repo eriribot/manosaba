@@ -4,6 +4,7 @@ import {playerOpeningPath,arrivalIntro} from './manosaba-player-arrival-legacy.j
 import {questioningPath} from './manosaba-player-opening.js';
 import {relationshipSnapshot} from './manosaba-relations.js';
 import {freeTimeView,activityDraft,calendarCheckpoint} from './manosaba-calendar.js';
+import {dateLabel,conflictingTime} from './manosaba-story-time.js';
 import {investigationView} from './manosaba-investigation.js';
 import {publicStageBaseline,storedDialogueBeat,visibleCoverBeat} from './manosaba-ai-compiler.js';
 import {verdictMemories} from './manosaba-execution.js';
@@ -140,6 +141,10 @@ export function buildStageContext(deps, forWriter=false) {
     if (caseState.dossier?.globals?.calendarVersion) {
       result.calendarVersion=caseState.dossier.globals.calendarVersion;
       const calendar=freeTimeView(caseState.dossier,caseState.progress);
+      if(!forWriter){
+        result.calendarLabel=dateLabel(calendar.day)+' · '+calendar.period;
+        if(!page?.parallel && conflictingTime(beat,calendar))result.timeConflict=true;
+      }
       if(forWriter && current.ai && Number.isSafeInteger(result.caseBeat))
         result.calendarCheckpoint=calendarCheckpoint(caseState,calendar);
       const map=investigationView(caseState);

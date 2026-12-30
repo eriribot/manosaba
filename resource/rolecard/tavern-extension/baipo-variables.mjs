@@ -2,6 +2,7 @@
 // translation to the message variables shown by Tavern Helper.
 import {publicPlayer} from './player-state.mjs';
 import {isLoungeCaption,loungeBrief,loungeTitle} from './manosaba-lounge.js';
+import {storyDate} from './manosaba-story-time.js';
 
 // The stage runs in an iframe, so its Object.prototype differs from the host's.
 export function plain(value) {
@@ -75,6 +76,10 @@ export function baipoRecord(value,view={}) {
   const 地点=typeof room==='string' && room.length<=48 && !/[\\/<>\r\n]/.test(room)?room:'';
   const 行程={周目:c.playthrough,章节:c.chapter,模式:c.mode??(t.open?'庭审':'日常'),进度:c.stage || c.phase,
     ...(c.day && {天数:c.day,时段:c.period,行动点:c.ap}),地点};
+  // The unbound template also feeds the world's static initial variables.
+  // Only a real branch with a read cursor has a current date to publish.
+  const today=value.nodeId && Number.isSafeInteger(value.caseBeat) && value.caseBeat>=0 && storyDate(c.day);
+  if(today)Object.assign(行程,{日期:today.date,星期:today.weekday});
   if(c.lounge)行程.会客厅={小节:c.lounge.part,本节已完成步数:c.lounge.beat,
     已找到手机:c.lounge.phone>=1,已核对身份:c.lounge.phone===2};
   const p=player?.stats;

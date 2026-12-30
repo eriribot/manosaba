@@ -129,7 +129,7 @@ export function attachRelations(panel,d,current,api){
     const otherType=r && (r.frozen?'frozen':r.yuri>=75?'old-close':r.yuri>=40?'old-contested':r.yuri?'old-loose':'old-released');
     const aff=p.affection_known?p.affection:'？';
     const vals=[['bond','百破进度',p.bond_overwrite],['obsession','独占欲',p.obsession],['witch','魔女化',model.displayWitchFactor(p)]];
-    const period=visit && api.calendar.upcoming ? '明早 · 第'+api.calendar.day+'天' :
+    const period=visit && api.calendar.upcoming ? (api.calendar.upcoming.day===api.calendar.day?'清晨':'明早')+' · 第'+api.calendar.day+'天' :
       (visit?'放风':api.calendar?.mode==='查证'?'查证':api.visit?'日常':'档案')+' · '+d.globals.period;
     if(phone){
       art(sheet,'ui/screens/phone',0,0,1080,1920);

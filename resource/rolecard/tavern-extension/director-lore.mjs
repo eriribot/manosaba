@@ -28,11 +28,49 @@ function shippedManual(embedded,row){
   const matches=e=>e.id===row.uid && e.comment===row.comment && e.content===row.content;
   return embedded.entries?.some?.(matches) || (currentManual??=makeDirectorBook(aiFloorVocabulary).entries).some(matches);
 }
-function applyHandbook(entries,embedded,handbook,scene) {
+// The unabridged single-API reference alone can overflow an 8K request.
+// Use the same command rows, with no worked scenes, for short contexts.
+// Check the actual stock text before any masking; never trim player edits.
+function shortManual(row,content,scene,capacity){
+  const template=(currentManual??=makeDirectorBook(aiFloorVocabulary).entries)[row.uid];
+  if(!template || template.comment!==row.comment || template.content!==row.content)return content;
+  const lines=content.split('\n');
+  // With 2K reserved for output in an 8K window, the lounge needs the
+  // current room and speaking syntax, not the whole location catalogue.
+  if(capacity<7168 && !scene.inCourt){
+    if(row.uid===0)return lines.filter(s=>/^(?:> 每条助手|\| (?:旁白|角色带参|角色心声)|- 玩家发言)/u.test(s)).join('\n');
+    if(row.uid===2 && scene.loungePart)return '场景|会客厅　当前仍在会客厅。';
+    if(row.uid===3)return '音乐|曲名　可选 日常、清晨相伴、现场搜查。停止用 音乐|无。';
+    if(row.uid===4)return lines.find(s=>s.startsWith('- 赴庭与开庭')) || content;
+  }
+  switch(row.uid){
+    case 0:return lines.filter(s=>/^(?:> 每条助手|\| (?:切换日常|旁白|角色对白|角色带参|角色心声|角色画外|日常走位|玩家选项)|- (?:玩家发言|主角身份|普通闲聊))/u.test(s)).join('\n');
+    case 1:return lines.filter(s=>s.startsWith('- **全员通用') ||
+      s.startsWith('| ') && scene.cast?.includes(s.split('|')[1].trim())).join('\n');
+    case 2:return content.split('## 原作 CG')[0].trim();
+    case 3:{
+      const names=lines.map(s=>s.match(/^\| (?:日常与羁绊|探索与悬疑|审判与对峙) \| ([^|]+) \|/u)?.[1]).filter(Boolean);
+      return names.length?'音乐|曲名　可选 '+names.join('、')+'。停止用 音乐|无。':content;
+    }
+    case 4:return lines.filter(s=>/^- 赴庭与开庭|^\| (?:进入\/离开|开庭与巡席)/u.test(s) ||
+      scene.inCourt && /^(?:\| (?:审问开始|集中白字|主动质证|举证|搭档异议|案情再演)|- \*\*举证规则)/u.test(s)).join('\n');
+    default:return content;
+  }
+}
+function applyHandbook(entries,embedded,handbook,scene,manualCapacity) {
   const source=embedded.entries?.find?.(e=>e.id===105);
   const pages=handbookSwitches(handbook);
   for(const [index,row] of entries.entries()){
     if(row.world!==bookName || row.disable)continue;
+    // The single-API manual and the opening cast can fill ST's scan budget
+    // before the clock rule. Pin just the active shipped protocol on this
+    // temporary scan. Custom, unlinked and muted rows keep their own flags.
+    if(scene?.timed && row.uid===104 && row.constant && !row.ignoreBudget &&
+       row.comment==='玩家主体权、隐藏真凶与庭审数值铁律' &&
+       row.content?.includes('【剧情日历与报时边界】') && shippedManual(embedded,row)){
+      entries[index]={...row,ignoreBudget:true};
+      continue;
+    }
     // The base setting must not answer the mystery in a heading. Only the
     // selected scene can supply the warden's remark or the outdoor evidence.
     if(scene?.privateGrounds && [101,102].includes(row.uid) && typeof row.content==='string' &&
@@ -58,6 +96,11 @@ function applyHandbook(entries,embedded,handbook,scene) {
       const content=row.content.replace('先去检查画室的调色盘。','先去翻看图书室的借阅记录。')
         .replace('画室的痕迹','现场的痕迹').replace('、诺亚的画室、昏暗的画室','').replace('、窗边的画室','');
       if(content!==row.content)entries[index]={...row,content};
+    }
+    if(manualCapacity && row.comment?.startsWith(prefix) && row.uid>=0 && row.uid<5){
+      const visible=entries[index];
+      const content=shortManual(row,visible.content,scene,manualCapacity);
+      if(content && content!==visible.content)entries[index]={...visible,content};
     }
     if(row.uid!==105 || row.comment!=='监牢三层空间志与官方牢房真表' ||
        row.content!==publicMap)continue;
@@ -394,7 +437,7 @@ export function dedupeExchanges(chat,notes){
 }
 
 // Compile <msb-*> character source entries on the temporary scan arrays only.
-function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blocked) {
+function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blocked, optionalPages) {
   const in_court = typeof scene?.inCourt === 'boolean'
     ? scene.inCourt
     : Boolean(scene?.stageMode === '审判庭' || scene?.casePhase === '审判' || scene?.casePhase === '审问');
@@ -474,15 +517,14 @@ function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blo
     const index = entries.indexOf(row);
     if (index < 0) continue;
     const isFocus = Boolean(focusPlan?.focus.has(parsed.meta.id));
-    const compiled = sceneMode
-      ? compileMsbSceneEntry(parsed, state, {
-          tier: isFocus ? 'focus' : 'compact',
-          intimate: Boolean(focusPlan?.intimate && isFocus),
-          singleFocus: Boolean(focusPlan?.focus.size === 1 && isFocus),
-          situation:current ? ruleSituation(parsed.meta.id,current,focusPlan,mentioned) : undefined,
-          peerNames,
-        })
-      : compileMsbTemplate(parsed, state);
+    const options=sceneMode && {
+      tier:isFocus?'focus':'compact',
+      intimate:Boolean(focusPlan?.intimate && isFocus),
+      singleFocus:Boolean(focusPlan?.focus.size===1 && isFocus),
+      situation:current?ruleSituation(parsed.meta.id,current,focusPlan,mentioned):undefined,
+      peerNames,
+    };
+    const compiled=options?compileMsbSceneEntry(parsed,state,options):compileMsbTemplate(parsed,state);
     if (compiled.status === 'locked' || !compiled.text || /<\/?msb-[a-z-]+/u.test(compiled.text)) {
       entries.splice(index, 1);
       continue;
@@ -526,14 +568,24 @@ function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blo
       copy.scanDepth = 1;
       copy.extensions = { ...(copy.extensions || {}), scan_depth: 1 };
     }
+    const optional=optionalPages?.get(row.uid);
+    if(optional && compiled.status==='alive'){
+      optional.rank=isFocus?6:present?4:1;
+      if(isFocus){
+        const brief=compileMsbSceneEntry(parsed,state,{...options,tier:'compact'});
+        if(brief.status==='alive')optional.compact=brief.text+copy.content.slice(compiled.text.length);
+      }
+    }else if(optional)optionalPages.delete(row.uid);
     const aliasLocked=parsed.meta.id==='Noah' && state.profile<4 && chapter<2 && playthrough!==2;
     if(aliasLocked && Array.isArray(row.key))
       copy.key=row.key.filter(key=>!/^(?:气球|Balloon)$/iu.test(key));
     // Never rely on a negative instruction inside a profile to conceal the
     // word. A stale installed book may still include the old warning lines.
     if(!f2_studio_unlocked || aliasLocked){
-      copy.content=copy.content.split('\n').filter(line=>
+      const sanitize=text=>text.split('\n').filter(line=>
         (f2_studio_unlocked || !/画室/u.test(line)) && (!aliasLocked || !/气球|Balloon/iu.test(line))).join('\n');
+      copy.content=sanitize(copy.content);
+      if(optional?.compact)optional.compact=sanitize(optional.compact);
     }
     entries[index] = copy;
   }
@@ -601,6 +653,7 @@ export function writerScene(view,playerText='') {
     ? brief.variant==='toDinner' ? mentionedActorIds(playerText,new Set(actorNames.keys())) : cellContacts(playerText)
     : [];
   return {chapterFocus,playthrough,chapter,caseChapter:view?.caseChapter,inCourt,investigation,cast,soloReturn:view?.soloReturn,
+    ...(view?.calendarTime && {timed:true}),
     ...(privateGrounds(view) && {privateGrounds:true,
       ...((typeof brief?.heardIsland==='boolean' ? !brief.heardIsland :
         /^Adv(?:0[5-9]|1[0-5])$/u.test(brief?.focus) && !view.handbook?.Note?.['8'] &&
@@ -619,8 +672,64 @@ export function writerScene(view,playerText='') {
     yukiAwakened:lore?.yukiAwakened,blockedCases:lore?.blockedCases};
 }
 
+
+// The stock scan uses part of the input window. Some hosts allow WI to
+// consume 100%, which can leave the final chat without the player's words
+// or the stage prompt. Only consider our own unedited, replaceable pages.
+// Keep the calendar, active script, action rules and every foreign book.
+function inputCapacity(context){
+  const chat=context.mainApi==='openai' && context.chatCompletionSettings;
+  return chat ? Number(chat.openai_max_context)-Number(chat.openai_max_tokens||0) : Number(context.maxContext);
+}
+
+export async function fitWriterLore(context,scan,writer){
+  const entries=scan?.activated?.entries,plan=writer?.optionalPages;
+  const capacity=inputCapacity(context);
+  if(!plan?.size || !entries?.size || scan.state?.next!==0 || !(capacity>0) ||
+    !(scan.budget?.current>capacity/4) || context.mainApi!=='openai' ||
+    typeof context.getTokenCountAsync!=='function')return;
+  const data=context.characters[context.characterId]?.data;
+  const prompt=context.extensionPrompts?.['manosaba-current-floor']?.value;
+  if(!prompt || data?.character_book?.name!==bookName)return;
+  const optional=[],fixed=[data.description,prompt];
+  for(const [key,row] of entries){
+    if(row.world!==bookName || typeof row.content!=='string')continue;
+    const info=plan.get(row.uid);
+    if(info && info.comment===row.comment)optional.push({key,row,...info});
+    else fixed.push(row.content);
+  }
+  if(!optional.length)return;
+  // Count only this card using ST's cached, local chat-completion tokenizer.
+  // Reserve space for the current input, message wrappers and preset.
+  const available=capacity-512-Math.max(256,2*(writer.scene.playerText?.length||0));
+  const count=async text=>{
+    const n=await context.getTokenCountAsync(text);
+    if(!Number.isSafeInteger(n) || n<1)throw Error('Token count unavailable');
+    return n;
+  };
+  try{
+    if(await count([...fixed,...optional.map(p=>p.row.content)].join('\n'))<=available)return;
+    // When a profile is too large, use its existing gated compact rendering.
+    // Reserve the focus cast before the roster, side cast and duplicate style
+    // guidance. Never truncate a statement or commit anything to the book.
+    optional.sort((a,b)=>b.rank-a.rank);
+    const [required,...costs]=await Promise.all([count(fixed.join('\n')),...optional.map(p=>count(p.compact||p.row.content))]);
+    let free=available-required;
+    const keep=new Set();
+    for(const [i,item] of optional.entries()){
+      if(costs[i]>free)continue;
+      keep.add(item);free-=costs[i];
+    }
+    for(const item of optional){
+      if(entries.get(item.key)!==item.row)continue;
+      if(!keep.has(item))entries.delete(item.key);
+      else if(item.compact)entries.set(item.key,{...item.row,content:item.compact});
+    }
+  }catch{ /* Missing local counts leave the native selection untouched. */ }
+}
+
 // Filter the temporary arrays before WI scanning. Never edit the player's saved book.
-export function writerLore(context, groups, dual, handbook, scene) {
+export function writerLore(context, groups, dual, handbook, scene, optionalPages) {
   const data = context.characters[context.characterId]?.data;
   const embedded = data?.character_book || makeDirectorBook();
   const name = embedded.name;
@@ -654,7 +763,17 @@ export function writerLore(context, groups, dual, handbook, scene) {
     Number(/Chapter0?(\d+)/u.exec(scene?.caseChapter)?.[1] || 1);
   const blocked=new Set(scene?.blockedCases || []);
   // Project the unedited manual first. currentSection also rewrites UID 0.
-  for(const entries of arrays)applyHandbook(entries,embedded,handbook,scene);
+  const capacity=inputCapacity(context);
+  if(optionalPages && scene?.timed){
+    optionalPages.clear();
+    const rank={101:3,102:5,103:2,105:3,108:1};
+    for(const entries of arrays)for(const row of entries){
+      if(row.world!==bookName || !(Object.hasOwn(rank,row.uid) || row.uid>=201 && row.uid<=216 && isMsbTemplate(row.content)))continue;
+      if(shippedManual(embedded,row))optionalPages.set(row.uid,{comment:row.comment,rank:rank[row.uid]||1});
+    }
+  }
+  const manualCapacity=!dual && scene?.timed && capacity>0 && capacity<12288 ? capacity : 0;
+  for(const entries of arrays)applyHandbook(entries,embedded,handbook,scene,manualCapacity);
   guardPlotEntries(arrays,playthrough,chapter,blocked);
   if(typeof scene?.chapterFocus==='string'){
     const focus=playthrough===1 && chapter===1 && !blocked.has('1-1') && !scene.inCourt && !scene.investigation
@@ -678,5 +797,5 @@ export function writerLore(context, groups, dual, handbook, scene) {
         entries.splice(i,1);
     }
   }
-  return compileCharacterLore(arrays,handbook,scene,playthrough,chapter,blocked);
+  return compileCharacterLore(arrays,handbook,scene,playthrough,chapter,blocked,optionalPages);
 }

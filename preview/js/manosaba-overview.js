@@ -5,6 +5,7 @@ import './manosaba-dossier.js';
 import {attachRelations} from './manosaba-relation-view.js';
 import {bookData} from './manosaba-trial.js';
 import {playerEntry} from './manosaba-player-entry.js';
+import {dateLabel} from './manosaba-story-time.js';
 
 const japanese = {
   '主角档案侧签':'主人公の記録','人物':'人物','拓印':'刻印','身份':'身分','身份尚未公开':'身分は未公開',
@@ -53,7 +54,7 @@ const japanese = {
   'B1F · 0号临时单间':'B1F・0号仮独房','暂无异常警戒':'特段の警戒なし',
   '五维能力':'五維ステータス','五维速览':'五維一覧','总阶位':'総合ランク',
   '知识':'知識','勇气':'度胸','灵巧':'器用さ','体贴':'優しさ','魅力':'魅力',
-  '清晨':'早朝','放风':'自由時間','黄昏':'夕暮れ','深夜':'深夜',
+  '凌晨':'未明','清晨':'早朝','放风':'自由時間','中午':'正午','午后':'午後','傍晚':'夕方','黄昏':'夕暮れ','深夜':'深夜',
   '最近成长':'最近の成長','尚无成长记录':'成長記録はまだありません','预览升级演出':'演出プレビュー'
 };
 
@@ -120,6 +121,7 @@ export function createOverview(onBack) {
     const portraitNames = new Map(known.map(id => [state.prisoners[id].name,name(id)]));
     const api = {
       ids, player, playerView, name, translate, language, backLabel:back, go:onBack, audio, calendar,
+      dateLabel:dateLabel(state.globals?.day,language),
       statStar:new URL('../assets/dossier/player-stats-star.png',import.meta.url).href,
       medals:ritualKnown ? PrisonModel.medals : PrisonModel.medals.map(medal => medal.tier === 4
         ? {...medal,gate:ja?'好感度の上限が100になる':'好感上限升至 100',

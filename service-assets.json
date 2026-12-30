@@ -1,6 +1,6 @@
 {
   "version": "2.26.3",
-  "revision": 2,
+  "revision": 13,
   "packages": [
     {
       "name": "manosaba-resources-v2.26.3-720.zip",
@@ -10,5 +10,348 @@
       "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
       "count": 4734
     }
-  ]
+  ],
+  "editions": {
+    "720": {
+      "label": "720p 精简版（省空间）",
+      "baseId": "2.26.3-720-32abdc2f53b6",
+      "profile": "720",
+      "totalBytes": 955082228,
+      "count": 4734,
+      "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
+      "parts": [
+        {
+          "name": "manosaba-resources-v2.26.3-720.zip",
+          "part": 1,
+          "bytes": 955082228,
+          "sha256": "32abdc2f53b6459c92bcabaf30c07f6c00d69f1a2d7d3229d1dfca0d99d94a75",
+          "index": "data-files.json",
+          "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
+          "count": 4734
+        }
+      ]
+    },
+    "full": {
+      "label": "WebP 原画满血版（含双 1080p OP）",
+      "baseId": "2.26.3-full-aa3c6c953838",
+      "profile": "full",
+      "totalBytes": 1887969788,
+      "count": 4734,
+      "indexSha256": "aa3c6c953838c0f0ea3fe7dda7de0d0340674c37ad0dad7b3eebdf42de5e8b2a",
+      "parts": [
+        {
+          "name": "manosaba-resources-v2.26.3-full-part1.zip",
+          "part": 1,
+          "bytes": 943218084,
+          "sha256": "93ed6236ababedd8ed22f8eb0bb8da2357a33ecacb444a279830ed366ea3c1ec",
+          "index": "data-files.json",
+          "indexSha256": "58d6b72a927879eb76e173378b0e00043e6e624fba2577d16a6dc994f5a19963",
+          "count": 2367
+        },
+        {
+          "name": "manosaba-resources-v2.26.3-full-part2.zip",
+          "part": 2,
+          "bytes": 944751704,
+          "sha256": "c08852ac79f6b97224d3548eaab60cbee9480557a79379b96a0c4f31a44b2eb6",
+          "index": "data-files.json",
+          "indexSha256": "3104a5657d1d4709fa33f39c37acacc4b18c5bbf6d1c72fb27a7ef9919e9c6a6",
+          "count": 2367
+        }
+      ]
+    }
+  },
+  "patches": [],
+  "bundledPatches": [
+    {
+      "id": "journal-101-ema",
+      "label": "更新日志 · 艾玛",
+      "name": "manosaba-patch-journal-101-ema.zip",
+      "bytes": 180316,
+      "sha256": "cdf51f083a2e8bfaaec01f24148204fd3e2b19aa27343dc6ab97c8d8f870df3e",
+      "index": "patch-files.json",
+      "indexSha256": "03a8b2fc77837359eeb8847fcd5164fc5e0f28a562411892cd74b401e6fe2393",
+      "count": 2,
+      "tombstones": 0,
+      "profiles": [
+        "720",
+        "full"
+      ]
+    }
+  ],
+  "voices": {
+    "count": 35,
+    "totalBytes": 4593080531,
+    "files": [
+      {
+        "name": "general-voice-act01_chapter01_advbad_assets_all.bundle",
+        "bytes": 266212474,
+        "sha256": "1fbe5315b2fb623556c3dda828c5a2e1eeb648ecc68c4fdf5d94824a6ddbbda1",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter01_trial_assets_all.bundle",
+        "bytes": 331094545,
+        "sha256": "ebcc109256178d333c42a51ea9f2927a023036c3266e3bac0fd97f84f7455479",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter02_advbad_assets_all.bundle",
+        "bytes": 216014580,
+        "sha256": "efe8a382cb361f3bcca8c23982406f7e115305c280e286122ec6bd2012a58a49",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter02_trial_assets_all.bundle",
+        "bytes": 323739387,
+        "sha256": "883d0da8661a561b5c98951a15b3bd23745cfa52086e36236d7cff843dca61b4",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter03_advbad_assets_all.bundle",
+        "bytes": 160311502,
+        "sha256": "2442995d8deee5200cd3307faadcf061b37b9020ce9a5d7e05604344f792b31f",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter03_trial_assets_all.bundle",
+        "bytes": 287764475,
+        "sha256": "2b2f2e7ea3f68a0e2c872a25ca8014e9e6cc4d90b3d5fdbd349c5185e8c6ea60",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter04_advbad_assets_all.bundle",
+        "bytes": 79367057,
+        "sha256": "e64970ff6aabf656586ac2d4efafb0e02f99386c4c26f0ef761ab6c9c4b8b789",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter04_trial_assets_all.bundle",
+        "bytes": 188989897,
+        "sha256": "a0110054d85675dbb7947df6ecf0b044afb5134a01bd27dfd09790c1b4c12f70",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter05_advbad_assets_all.bundle",
+        "bytes": 161787347,
+        "sha256": "ca6ee29070c39c2e8b74746ec896b5894f05e67cc9dd43483b0352b864d7e414",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act01_chapter05_trial_assets_all.bundle",
+        "bytes": 245297977,
+        "sha256": "657b97610d9540c468c1d756c1e72b65a8834d667473a9a672561fc58d5d1a90",
+        "act": "act01"
+      },
+      {
+        "name": "general-voice-act02_chapter01_advbad_assets_all.bundle",
+        "bytes": 205744177,
+        "sha256": "84de0cc8641e15772446b63694856cc95d24bbbad62bad2f425fd0fb717e1e31",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter01_trial_assets_all.bundle",
+        "bytes": 326042983,
+        "sha256": "fb4b3f1e9d641dcc9312bc6cbb4a5f24673f956ff12c906c85c2efed7cfe49a6",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter02_advbad_assets_all.bundle",
+        "bytes": 131608861,
+        "sha256": "bca0dde0f10134ff9bf3ea260d526fdfccf376a5e2453de504c7b645dde6bb67",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter02_trial_assets_all.bundle",
+        "bytes": 240506706,
+        "sha256": "532538e5e0e960028ee138a02e492a54f826725b2fa68343b96300d249667886",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter03_advbad_assets_all.bundle",
+        "bytes": 97492339,
+        "sha256": "ab48cd7e90fa42b975e706d569acacb4614b0a5320990841c392287e867f74ab",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter03_trial_assets_all.bundle",
+        "bytes": 259333875,
+        "sha256": "396f11b21ec2d4ba15692e6ac64f956449d2f9c8a1559d28ebaad13355c34eda",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter04_advbad_assets_all.bundle",
+        "bytes": 135069019,
+        "sha256": "e1e5cd8becbc09ffd9c138175a9da0e0adab2a0140ad770a531ecea3004eed62",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter04_trial_assets_all.bundle",
+        "bytes": 207848239,
+        "sha256": "3eba89cede19932bb3726cd5eae26431333c81719847c53559c24d86ea12746b",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter05_advbad_assets_all.bundle",
+        "bytes": 84603704,
+        "sha256": "18c3dc84ea26d2722d05e15a34fd7a28b976b03a79c2faf7a2347e78526833de",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter05_trial_assets_all.bundle",
+        "bytes": 385879035,
+        "sha256": "d6000214ec47ad4fa614cff453a414f77102b949a08d760bb4e32d8d55e4a59b",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-act02_chapter06_trial_assets_all.bundle",
+        "bytes": 215171427,
+        "sha256": "0419f3f3662c5213e6b7627037f4de4fee54222a0a44a82abf11e3787658a987",
+        "act": "act02"
+      },
+      {
+        "name": "general-voice-commonbad01_assets_all.bundle",
+        "bytes": 4857489,
+        "sha256": "533a5cbb5135b5560d4f9a2e74e25ee1746613634071d2e98fbddae8f6ea4648",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad02_assets_all.bundle",
+        "bytes": 1778540,
+        "sha256": "f5a0c73e71755ac6623e6e64497b4e055d179775d7a601ccbc9ff4b48e597408",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad03_assets_all.bundle",
+        "bytes": 1873213,
+        "sha256": "49961da813e294c55b172be31fae954b0159e723cf24f3f651c8f2ef11ead3c8",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad04_assets_all.bundle",
+        "bytes": 7178475,
+        "sha256": "9615a553ac567c8455a53b7c26efdf2baa8050a39354e0c8ba969da8f3c4d812",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad05_assets_all.bundle",
+        "bytes": 9866625,
+        "sha256": "b9a90d4bc621c67d90a23d894df47ed2053a8fac6729894325570a2d6799e532",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad06_assets_all.bundle",
+        "bytes": 3078099,
+        "sha256": "16c8fba51bb43285ea78c7f8e0e3001b35c9112fc660e37bcd51e4a55ed16b34",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad07_assets_all.bundle",
+        "bytes": 2175105,
+        "sha256": "5b80c27cd4b2b401407ae5ae95de20a96625a5f99d47f4dd6bba3ba190a6bb55",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad08_assets_all.bundle",
+        "bytes": 2924444,
+        "sha256": "ab95d3eb4af4d6e3d425e9b610305a608c720406657eb5147c926f2f4f7a1903",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad09_assets_all.bundle",
+        "bytes": 2535342,
+        "sha256": "9ca4a295c88e1cab7e67679b0def967f811239f5028f8b5752ff07b99680e08d",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad10_assets_all.bundle",
+        "bytes": 1091522,
+        "sha256": "b8f640c2cfa4b69d9d276604daf62234b1b1d314f60441ce90f4e1be190d6c2a",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad11_assets_all.bundle",
+        "bytes": 542006,
+        "sha256": "9ae303eea6655e34c14422534e10568ce7784c3de46aae7f8ad217227aa127e6",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad12_assets_all.bundle",
+        "bytes": 453712,
+        "sha256": "610bdbfc99b7bf5f758ffa0dd489ff0aa2e51d9a90f0197a67314d0450f603ee",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commonbad13_assets_all.bundle",
+        "bytes": 1662009,
+        "sha256": "d9b7d7407d5a74db7af6a28c2ce2be39003ab0958d022dcfead032f2b3db6b5f",
+        "act": "other"
+      },
+      {
+        "name": "general-voice-commontrial_assets_all.bundle",
+        "bytes": 3184344,
+        "sha256": "41271c6003ffffa16e0c50f2c94cb9661fe80dabc6bcfe0c4f33782fff7e8943",
+        "act": "other"
+      }
+    ]
+  },
+  "downloadBaseUrl": "https://github.com/eriribot/manosaba/releases/download/v2.26.3/",
+  "manifestUrl": "https://github.com/eriribot/manosaba/releases/download/v2.26.3/release-manifest.json",
+  "mirrors": [],
+  "changelog": [
+    {
+      "version": "1.01",
+      "date": "2026-12-30",
+      "title": "云端热更新",
+      "journal": {
+        "kind": "major",
+        "character": "Ema",
+        "outfit": "smile"
+      },
+      "summary": "“大家，有新消息啦！”",
+      "sections": {
+        "added": [
+          "资源补丁下载后立即生效。"
+        ],
+        "improved": [
+          "同步世界书时保留自改条目。",
+          "程序和舞台前端一起更新。"
+        ]
+      }
+    },
+    {
+      "version": "1.00",
+      "date": "2026-12-30",
+      "title": "魔裁百破",
+      "summary": "魔女审判，现在开庭。",
+      "sections": {
+        "story": [
+          "自创主角，与狱友结下特别羁绊。"
+        ],
+        "trial": [
+          "出示证物，指出证词中的矛盾。"
+        ],
+        "media": [
+          "双片头、原声语音与原画模式。"
+        ]
+      }
+    }
+  ],
+  "components": {
+    "media": {
+      "baseId720": "2.26.3-720-32abdc2f53b6",
+      "baseIdFull": "2.26.3-full-aa3c6c953838",
+      "voicesCount": 35,
+      "voicesTotalBytes": 4593080531
+    },
+    "worldbook": {
+      "name": "manosaba-worldbook-v2.26.3.json",
+      "worldName": "魔裁百破 · 酒馆演出",
+      "version": "2.26.3",
+      "revision": 13,
+      "bytes": 1065277,
+      "sha256": "0b0b90aa945af6419676a56c7f90aa7aa7a5876896421765715dfdf6d202b5bf",
+      "entriesCount": 102
+    },
+    "service": null
+  }
 }

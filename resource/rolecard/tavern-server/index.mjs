@@ -4,12 +4,13 @@ import {gzipSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import {createVoiceServer,voiceRuntimeVersion} from '../../../preview/voice-server.mjs';
 import {installedRevision} from './revision.mjs';
-import {createStore, inside, reject} from './state.mjs';
+import {createStore, inside, reject, requestDirectories} from './state.mjs';
 import {nodeOperations} from './nodes.mjs';
 import {directorConfig,saveDirectorConfig,listDirectorModels,testDirector,runDirector} from './director-api.mjs';
 
 export const info = {id:'manosaba', name:'魔裁百破', description:'在当前酒馆提供魔裁舞台与聊天独立存档。'};
 const gameRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const journalImages = new Set(['/resource/CharacterPreviews/ema_smile.png','/resource/UI/WitchBook/Profile_Ema_smile.png']);
 const prefix = '/api/plugins/' + info.id;
 const media = /\.(?:png|jpe?g|webp|ico|ogg|mp3|wav|mp4|woff2?|ttf|otf)$/i;
 const indexedAssets = new Set(['Audio','Scenario','Spawn','Text','Timeline']);
@@ -122,11 +123,55 @@ function wrap(action) {
   };
 }
 
-export async function init(router, {servePortrait, resolveImage, mediaRoot, gallery} = {}) {
+export async function init(router, {servePortrait, resolveImage, mediaRoot, gallery, getMediaContext, hostContext} = {}) {
   const root = await realpath(gameRoot);
-  const assets = mediaRoot ? await realpath(mediaRoot) : root;
-  voice = createVoiceServer(root, assets);
+  const initialAssets = mediaRoot ? await realpath(mediaRoot) : root;
+  let currentAssets = initialAssets;
+  let currentOverlays = [];
+  let currentTombstones = new Set();
+  let currentVoiceDirs = [];
+  const ctxGetter = typeof getMediaContext === 'function' ? getMediaContext : () => null;
+  async function syncContext() {
+    const next = ctxGetter();
+    if (!next) return;
+    const nextAssets = next.mediaRoot ? await realpath(next.mediaRoot) : initialAssets;
+    const nextOverlays = [];
+    for (const dir of (next.overlayRoots || [])) {
+      try { nextOverlays.push(await realpath(dir)); } catch { /* 跳过已移除的补丁目录 */ }
+    }
+    const nextTombstones = next.tombstones instanceof Set ? next.tombstones : new Set(next.tombstones || []);
+    const nextVoiceDirs = Array.isArray(next.voiceDirs) ? next.voiceDirs : [];
+    const changed = nextAssets !== currentAssets ||
+      nextOverlays.join('\0') !== currentOverlays.join('\0') ||
+      nextVoiceDirs.join('\0') !== currentVoiceDirs.join('\0');
+    currentAssets = nextAssets;
+    currentOverlays = nextOverlays;
+    currentTombstones = nextTombstones;
+    currentVoiceDirs = nextVoiceDirs;
+    if (changed) {
+      dirRealCache.clear();
+      textCache.clear();
+      voice?.close();
+      voice = createVoiceServer(root, currentAssets, {voiceDirs: currentVoiceDirs});
+    }
+  }
+  voice = createVoiceServer(root, currentAssets, {voiceDirs: currentVoiceDirs});
+  await syncContext();
   const revision = await installedRevision(root);
+  // 只有从工程目录直接启动的开发服务提供预览。发行版的同名接口由 service-runtime 管理。
+  const notesFile=path.join(root,'docs','玩家更新日志.json');
+  if (!mediaRoot && !getMediaContext && (await stat(notesFile).catch(()=>null))?.isFile()) {
+    const {developmentJournal,canPreviewJournal}=await import('./development-journal.mjs');
+    const journal=developmentJournal({notesFile,lockFile:path.join(root,'service-assets.json')});
+    router.get('/setup',wrap(async (req,res)=>{
+      res.set('Cache-Control','no-store').json({
+        plugin:info.id,ready:true,development:true,manager:false,updates:await journal({preview:canPreviewJournal(req)}),
+      });
+    }));
+    router.post('/media/check-updates',wrap(async (req,res)=>{
+      res.set('Cache-Control','no-store').json({ok:true,updates:await journal({preview:canPreviewJournal(req),check:true})});
+    }));
+  }
   router.get('/status', wrap((_req, res) => res.set({'Cache-Control':'no-store','X-Manosaba-Voice-Version':voiceRuntimeVersion,'X-Manosaba-Revision':revision}).json({version:1,storage:'chat',nodes:1,aiFloors:1})));
   function post(route, handler) {
     router.post(route, wrap(async (req, res) => {
@@ -136,7 +181,7 @@ export async function init(router, {servePortrait, resolveImage, mediaRoot, gall
       if (Number(req.get('content-length')) > 17 * 1024 * 1024) throw reject(413, 'Save payload too large');
       const controller=new AbortController();
       res.once('close',()=>controller.abort());
-      res.set('Cache-Control','no-store').json(await handler(req.user.directories, req.body,controller.signal));
+      res.set('Cache-Control','no-store').json(await handler(requestDirectories(req,hostContext), req.body,controller.signal));
     }));
   }
   for (const operation of ['read','write']) post('/state/' + operation, store[operation]);
@@ -149,16 +194,32 @@ export async function init(router, {servePortrait, resolveImage, mediaRoot, gall
     const [directory, file] = assetPath(parts);
     const resource = '/resource/' + parts.join('/');
     if (resource.startsWith('/resource/Audio/Voice/_bundled/')) {
+      await syncContext();
       await voice(req, res, resource);
       return;
     }
-    if (servePortrait && await servePortrait(req, res, assets, resource)) return;
-    if (gallery && resource === '/resource/gallery.html') {
+    await syncContext();
+    if (currentTombstones.has(resource)) { res.sendStatus(404); return; }
+    const code = directory === 'preview' && !file.startsWith('assets/') && file !== 'js/manosaba-pinyin.json';
+    // 增量补丁 Overlay 优先于基础包 .msbp 和基础包散图
+    let overlayFull = null;
+    if (!code && currentOverlays.length) {
+      for (const ovRoot of currentOverlays) {
+        try {
+          overlayFull = await resourceFile(ovRoot, directory, file, resolveImage);
+          break;
+        } catch (err) {
+          if (err.status !== 404 && err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err;
+        }
+      }
+    }
+    if (!overlayFull && servePortrait && await servePortrait(req, res, currentAssets, resource)) return;
+    if (!overlayFull && gallery && resource === '/resource/gallery.html') {
       res.set('Cache-Control','no-cache').type('html').send(gallery);
       return;
     }
-    const code = directory === 'preview' && !file.startsWith('assets/') && file !== 'js/manosaba-pinyin.json';
-    const full = await resourceFile(code ? root : assets, directory, file, resolveImage);
+    const bundled = journalImages.has(resource);
+    const full = overlayFull || await resourceFile(code || bundled ? root : currentAssets, directory, bundled ? file+'.webp' : file, resolveImage);
     const ext = path.extname(file).toLowerCase();
     if (['.html','.css','.js','.json','.txt','.nani'].includes(ext)) {
       const isDataFile = (ext === '.json' || ext === '.txt' || ext === '.nani') && directory !== 'preview';

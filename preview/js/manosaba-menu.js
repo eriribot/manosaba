@@ -363,7 +363,7 @@ export function initManosabaMenu(actions = {}) {
         const checking=mode==='查证',tour=mode==='剧情探索';
         mapApp.title=checking?'查证地图':tour?'剧情探索地图':'自由行动地图';
         mapApp.setAttribute('aria-label',mapApp.title);
-        mapApp.replaceChildren(el('strong','',checking?'查证地图':tour?'剧情探索':upcoming?'明早安排':'行动地图'),
+        mapApp.replaceChildren(el('strong','',checking?'查证地图':tour?'剧情探索':upcoming?(upcoming.day===day?'清晨安排':'明早安排'):'行动地图'),
           el('span','',checking?investigationProgress(data.calendar):tour?'还有 '+data.calendar.activities.length+' 处':'第'+day+'天 · '+period+'　'+ap+' AP'));
       }
       updatePrisonPhone(actionsByName.Overview,whisper,data);

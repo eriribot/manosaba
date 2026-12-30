@@ -1,5 +1,5 @@
 import {commitDossierEvent, legacyAffinity, observeBook, readDossier, registerQuestioningRoster, storyPlaythrough} from './manosaba-prison-model.js';
-import {bondForChoice, bondForCommand, profileFacts} from './manosaba-bond-choices.js';
+import {bondForChoice, bondForCommand, clockAtEntry, profileFacts} from './manosaba-bond-choices.js';
 import {caseLineReached, hiroDeathLine, isCaseFinding} from './manosaba-case-records.js';
 import {atLoungeQuestioning, meetingScene, meetingAfter, meetingPath, questioningScene, questioningAfter, questioningPath, questioningFollowup} from './manosaba-player-opening.js';
 
@@ -151,6 +151,7 @@ export class ManosabaFlow {
     this.badEnds = [];
     this.skipEnabled = false;
     await this.jump(path);
+    if(direct)Object.assign(this.dossier.globals,clockAtEntry(this.path));
   }
   async jump(path, label = '') {
     const track = await this.trackFor(path || this.path);
