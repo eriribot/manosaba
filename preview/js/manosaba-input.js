@@ -23,8 +23,17 @@ export function inputBridge() {
     dock:saved?.dock==='left'?'left':'right',haptic:saved?.haptic!==false};
   const changes=new win.EventTarget();
   const notify=()=>changes.dispatchEvent(new win.Event('change'));
+  // Chat and the embedded stage load separate copies of this module, but
+  // share this bridge. Close the previous pad before measuring the new one.
+  let activeKeypad;
   const api=Object.freeze({
     version:1,
+    claimKeypad(leave) {
+      const previous=activeKeypad;
+      activeKeypad=leave;
+      previous?.();
+      return ()=>{if(activeKeypad===leave)activeKeypad=undefined;};
+    },
     settings:()=>({...state}),
     list:()=>[...methods].map(([id,m])=>({id,name:m.name,external:!!m.external})),
     listen(handler) {

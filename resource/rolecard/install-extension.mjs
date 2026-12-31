@@ -122,7 +122,18 @@ async function patchProfile(profile) {
   throw Error('找不到当前酒馆的账号目录。请重启酒馆，再点一次更新程序。');
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+// 旧版更新器可能从 plugins/manosaba 的目录联接调用此文件。Node 会把
+// 入口模块解析为真实路径，但 argv[1] 仍可能保留联接路径。
+async function cliEntry() {
+  if (typeof import.meta.main === 'boolean') return import.meta.main;
+  const arg = process.argv?.[1];
+  if (!arg) return false;
+  if (pathToFileURL(arg).href === import.meta.url) return true;
+  const actual = await realpath(arg).catch(() => null);
+  return Boolean(actual && pathToFileURL(actual).href === import.meta.url);
+}
+
+if (await cliEntry()) {
   if (!process.argv[2] || process.argv.length !== 3) {
     throw new Error('用法：node install-extension.mjs <酒馆用户数据目录，如 SillyTavern/data/default-user>');
   }

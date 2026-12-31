@@ -1,7 +1,7 @@
 {
   "version": "2.26.3",
-  "revision": 21,
-  "sha256": "5825e18d0805201bd0a88d384ef6817c94d99a309304adcac0f2a9e637c78d3b",
+  "revision": 22,
+  "sha256": "87e7f1490dbb27fa31da503d058543e6cb8f99ebe46efb78b01dbca7fe07ad2b",
   "server": [
     [
       "INSTALL.md",
@@ -310,8 +310,8 @@
     ],
     [
       "preview/js/manosaba-input.js",
-      6579,
-      "f963da8e713456df08f94366ae6b04fcd27456b524047caec4528c8b183e4131"
+      6931,
+      "d66143a1c581a929e11fd6bc309cb89cc01a38a9d92e6e69afa451f459e4bdb9"
     ],
     [
       "preview/js/manosaba-interludes.js",
@@ -340,13 +340,13 @@
     ],
     [
       "preview/js/manosaba-keypad-layout.js",
-      5944,
-      "8616fd05836858e13a162cdb141de5716b2df7cfbd50bb973574f3a8ffc1b03b"
+      6290,
+      "3fd89d043e11e7c10cc9050aab95f48d6f6e1915b5e432d5ef92ec283ad0e3dd"
     ],
     [
       "preview/js/manosaba-keypad.js",
-      25130,
-      "e98796c31232caa15b2aa936f74f2c1b4405ab7b1fa0c9a97b9671d9dbbcb5b6"
+      26767,
+      "16bdd03bd96bc9d76243a42520244605ad4dedc27ee49230731e09078d529899"
     ],
     [
       "preview/js/manosaba-lexicon.js",
@@ -765,8 +765,8 @@
     ],
     [
       "resource/rolecard/install-extension.mjs",
-      9670,
-      "748a13328296de238a6bacacce2f40026089d49aca002acc10bae4847f3bbc4b"
+      10140,
+      "e50b8bdc9e1ba9914984327449e65a8465ad33681630b7300bbce05c8706b83a"
     ],
     [
       "resource/rolecard/install-server.mjs",
@@ -1050,8 +1050,8 @@
     ],
     [
       "service-assets.json",
-      17264,
-      "8c4165111a631606a9eb006625d9859d057aaab6e4eff7d0b45307685d744786"
+      17400,
+      "3795ce73503ac601270ecce96156e6b8844484fcd3df57b13b48b41069f79b97"
     ],
     [
       "index.mjs",
@@ -1219,7 +1219,7 @@
     [
       "release-notes.mjs",
       null,
-      "ZXhwb3J0IGRlZmF1bHQgeyJjaGFuZ2Vsb2ciOlt7InZlcnNpb24iOiIxLjA0IiwiZGF0ZSI6IjIwMjctMDEtMDEiLCJub3RpY2VBdCI6IjIwMjctMDEtMDFUMDA6MDA6MDArMDg6MDAiLCJ0aXRsZSI6IumbtueCue+8jOaDs+WvueS9oOivtCIsImpvdXJuYWwiOnsia2luZCI6Im1ham9yIiwiYXJ0d29yayI6Im5ld3llYXItMjAyNyIsImNoYXJhY3RlciI6IkVtYSIsIm91dGZpdCI6InNtaWxlIn0sInN1bW1hcnkiOiLigJzlho3pnaDov5HkuIDngrnjgILmlrDlubTnmoTnrKzkuIDlvKDnhafniYfvvIzkuIDkuKrkurrkuZ/kuI3og73lsJHvvIHigJ0iLCJzZWN0aW9ucyI6eyJhZGRlZCI6WyLlronljZMgVFQgMi41LjEg5Y+v55So6YWS6aaG5Yqp5omL5a+85YWl5ZCM5LiA5byg5Y2h77yM5LqR56uv5LiL6L29IDcyMHAg6LWE5rqQ44CCVFTjgIFMdWtlciDlkowgU2lsbHlUYXZlcm4g5ZCE6Ieq5L+d55WZ5pys5py65a2Y5qGj44CCIiwi5qiq5ZCR6ZSu55uY5pSv5oyB5ou86Z+z44CB5LqU56yU44CB57Kk5ou85ZKM5LuT6aKJ44CC5Lik5qGj6LWE5rqQ5Z2H6ZmE6Zu+5YeH6K+N6KGo5LiO5ri45oiP5LiT5ZCN77yM6K+V6K+V55SoIHl5YW0g6L6T5YWl44CM5qix57696Im+546b44CN44CCIl0sImZpeGVkIjpbIuafj+WuneS5pumakOiXj+W8gOWcuuaIluaXp+alvOWQju+8jOS7jeiDveivu+aho+OAgeafpeeci+alvOWxguWSjOWbnuaUvuOAguWIoOmZpOacq+alvOS4jeS8muaKiumakOiXj+eahOWJp+aDheS4gOi1t+Wbnua6r+OAgiIsIua4hemZpOa8lOWHuumHjOeahOaXtumXtOOAgeeJqeWTgeWSjOWPmOmHj+aXgeazqOOAguWQjuWPsOaRmOimgeS4juS4u+eslOWIhuW8gOWkhOeQhu+8jOa8j+aRmOaLpuaIquaXtuiInuWPsOS8muaPkOmGkuOAgiJdLCJpbXByb3ZlZCI6WyLlj6/pgInlsYXkuK3jgIHliIbkvZPlkozlj6/mi5bliqjnmoTmgqzmta7plK7nm5jjgILmjInkuIvpooTop4jvvIzmu5HliqjnuqDlgY/vvIzmnb7miYvovpPlhaXjgILliIflm57mqKrlkJHplK7nm5jlkI7kv53nlZnojYnnqL/kuI7luIPlsYDjgIIiLCIxLjAzIOiAgeeOqeWutuabtOaWsOeoi+W6j+W5tumHjeWQr+mFkummhu+8jOWGjeeCueOAjOeDreabtOihpeS4geOAjeihpem9kOivjeihqOOAguS/neeVmeWOn+i1hOa6kOS4juS4lueVjOS5puOAgiJdfX0seyJ2ZXJzaW9uIjoiMS4wMyIsImRhdGUiOiIyMDI2LTEyLTMxIiwidGl0bGUiOiLlronoo4XkuI7lrZjmoaMiLCJzdW1tYXJ5Ijoi4oCc5peg6K665LuO5ZOq5omH6Zeo6L+b5p2l77yM6ZKl5YyZ6YO95Zyo5oiR6L+Z5YS/44CC4oCdIiwic2VjdGlvbnMiOnsiZml4ZWQiOlsi5a6J5Y2TIEx1a2VyIOaWsOa4uOaIj+WPjeWkjeaPkOekuuWIt+aWsOOAgiJdLCJpbXByb3ZlZCI6WyLkupHnq6/pppboo4XmlK/mjIEgTGludXgg5ZKMIERvY2tlcuOAgiJdfX0seyJ2ZXJzaW9uIjoiMS4wMiIsImRhdGUiOiIyMDI2LTEyLTMxIiwidGl0bGUiOiLkurrnianmm7TmlrAiLCJzdW1tYXJ5Ijoi4oCc5ZKM5aWz5a2p5a2Q5Lus5LiA6LW35oSJ5b+r5Zyw5a6h5Yik5ZCn77yB4oCdIiwic2VjdGlvbnMiOnsiaW1wcm92ZWQiOlsi5pu05paw5LqG5L2Q5Lyv57Gz6I6J5Lqa44CB5a6d55Sf546b5qC844CB6buR6YOo5aWI5Y+26aaZ44CB57Sr6Jek5Lqa6YeM5rKZ5ZKM5qmY6Zuq6I6J562J5Lq655qE5qGj5qGI44CCIl19fSx7InZlcnNpb24iOiIxLjAxIiwiZGF0ZSI6IjIwMjYtMTItMzAiLCJ0aXRsZSI6IuS6keerr+eDreabtOaWsCIsImpvdXJuYWwiOnsia2luZCI6Im1ham9yIiwiY2hhcmFjdGVyIjoiRW1hIiwib3V0Zml0Ijoic21pbGUifSwic3VtbWFyeSI6IuKAnOWkp+Wutu+8jOacieaWsOa2iOaBr+WVpu+8geKAnSIsInNlY3Rpb25zIjp7ImFkZGVkIjpbIui1hOa6kOihpeS4geS4i+i9veWQjueri+WNs+eUn+aViOOAgiJdLCJpbXByb3ZlZCI6WyLlkIzmraXkuJbnlYzkuabml7bkv53nlZnoh6rmlLnmnaHnm67jgIIiLCLnqIvluo/lkozoiJ7lj7DliY3nq6/kuIDotbfmm7TmlrDjgIIiXX19LHsidmVyc2lvbiI6IjEuMDAiLCJkYXRlIjoiMjAyNi0xMi0zMCIsInRpdGxlIjoi6a2U6KOB55m+56C0Iiwic3VtbWFyeSI6IumtlOWls+WuoeWIpO+8jOeOsOWcqOW8gOW6reOAgiIsInNlY3Rpb25zIjp7InN0b3J5IjpbIuiHquWIm+S4u+inku+8jOS4jueLseWPi+e7k+S4i+eJueWIq+e+gee7iuOAgiJdLCJ0cmlhbCI6WyLlh7rnpLror4HnianvvIzmjIflh7ror4Hor43kuK3nmoTnn5vnm77jgIIiXSwibWVkaWEiOlsi5Y+M54mH5aS044CB5Y6f5aOw6K+t6Z+z5LiO5Y6f55S75qih5byP44CCIl19fV19Owo="
+      "ZXhwb3J0IGRlZmF1bHQgeyJjaGFuZ2Vsb2ciOlt7InZlcnNpb24iOiIxLjA0IiwiZGF0ZSI6IjIwMjctMDEtMDEiLCJub3RpY2VBdCI6IjIwMjctMDEtMDFUMDA6MDA6MDArMDg6MDAiLCJ0aXRsZSI6IumbtueCue+8jOaDs+WvueS9oOivtCIsImpvdXJuYWwiOnsia2luZCI6Im1ham9yIiwiYXJ0d29yayI6Im5ld3llYXItMjAyNyIsImNoYXJhY3RlciI6IkVtYSIsIm91dGZpdCI6InNtaWxlIn0sInN1bW1hcnkiOiLigJzlho3pnaDov5HkuIDngrnjgILmlrDlubTnmoTnrKzkuIDlvKDnhafniYfvvIzkuIDkuKrkurrkuZ/kuI3og73lsJHvvIHigJ0iLCJzZWN0aW9ucyI6eyJhZGRlZCI6WyLlronljZMgVFQgMi41LjEg5Y+v55So6YWS6aaG5Yqp5omL5a+85YWl5ZCM5LiA5byg5Y2h77yM5LqR56uv5LiL6L29IDcyMHAg6LWE5rqQ44CCVFTjgIFMdWtlciDlkowgU2lsbHlUYXZlcm4g5ZCE6Ieq5L+d55WZ5pys5py65a2Y5qGj44CCIiwi5qiq5ZCR6ZSu55uY5pSv5oyB5ou86Z+z44CB5LqU56yU44CB57Kk5ou85ZKM5LuT6aKJ44CC5Lik5qGj6LWE5rqQ5Z2H6ZmE6Zu+5YeH6K+N6KGo5LiO5ri45oiP5LiT5ZCN77yM6K+V6K+V55SoIHl5YW0g6L6T5YWl44CM5qix57696Im+546b44CN44CCIl0sImZpeGVkIjpbIuS7juiBiuWkqeWIh+WIsOS6uueJqeiuvuWumuOAgeWPkeiogOaIluWJryBBUEkg5pe277yM5LiK5LiA5aWX6ZSu55uY5Lya6Ieq5Yqo5pS26LW377yM6I2J56i/55WZ5Zyo5Y6f5p2l55qE6L6T5YWl5qGG6YeM44CCIiwi5p+P5a6d5Lmm6ZqQ6JeP5byA5Zy65oiW5pen5qW85ZCO77yM5LuN6IO96K+75qGj44CB5p+l55yL5qW85bGC5ZKM5Zue5pS+44CC5Yig6Zmk5pyr5qW85LiN5Lya5oqK6ZqQ6JeP55qE5Ymn5oOF5LiA6LW35Zue5rqv44CCIiwi5riF6Zmk5ryU5Ye66YeM55qE5pe26Ze044CB54mp5ZOB5ZKM5Y+Y6YeP5peB5rOo44CC5ZCO5Y+w5pGY6KaB5LiO5Li756yU5YiG5byA5aSE55CG77yM5ryP5pGY5oum5oiq5pe26Iie5Y+w5Lya5o+Q6YaS44CCIl0sImltcHJvdmVkIjpbIuWPr+mAieWxheS4reOAgeWIhuS9k+WSjOWPr+aLluWKqOeahOaCrOa1rumUruebmOOAguaMieS4i+mihOiniO+8jOa7keWKqOe6oOWBj++8jOadvuaJi+i+k+WFpeOAguWIh+WbnuaoquWQkemUruebmOWQjuS/neeVmeiNieeov+S4juW4g+WxgOOAgiIsIjEuMDMg6ICB546p5a625pu05paw56iL5bqP5bm26YeN5ZCv6YWS6aaG77yM5YaN54K544CM54Ot5pu06KGl5LiB44CN6KGl6b2Q6K+N6KGo44CC5L+d55WZ5Y6f6LWE5rqQ5LiO5LiW55WM5Lmm44CCIl19fSx7InZlcnNpb24iOiIxLjAzIiwiZGF0ZSI6IjIwMjYtMTItMzEiLCJ0aXRsZSI6IuWuieijheS4juWtmOahoyIsInN1bW1hcnkiOiLigJzml6Dorrrku47lk6rmiYfpl6jov5vmnaXvvIzpkqXljJnpg73lnKjmiJHov5nlhL/jgILigJ0iLCJzZWN0aW9ucyI6eyJmaXhlZCI6WyLlronljZMgTHVrZXIg5paw5ri45oiP5Y+N5aSN5o+Q56S65Yi35paw44CCIl0sImltcHJvdmVkIjpbIuS6keerr+mmluijheaUr+aMgSBMaW51eCDlkowgRG9ja2Vy44CCIl19fSx7InZlcnNpb24iOiIxLjAyIiwiZGF0ZSI6IjIwMjYtMTItMzEiLCJ0aXRsZSI6IuS6uueJqeabtOaWsCIsInN1bW1hcnkiOiLigJzlkozlpbPlranlrZDku6zkuIDotbfmhInlv6vlnLDlrqHliKTlkKfvvIHigJ0iLCJzZWN0aW9ucyI6eyJpbXByb3ZlZCI6WyLmm7TmlrDkuobkvZDkvK/nsbPojonkuprjgIHlrp3nlJ/njpvmoLzjgIHpu5Hpg6jlpYjlj7bpppnjgIHntKvol6Tkuprph4zmspnlkozmqZjpm6rojonnrYnkurrnmoTmoaPmoYjjgIIiXX19LHsidmVyc2lvbiI6IjEuMDEiLCJkYXRlIjoiMjAyNi0xMi0zMCIsInRpdGxlIjoi5LqR56uv54Ot5pu05pawIiwiam91cm5hbCI6eyJraW5kIjoibWFqb3IiLCJjaGFyYWN0ZXIiOiJFbWEiLCJvdXRmaXQiOiJzbWlsZSJ9LCJzdW1tYXJ5Ijoi4oCc5aSn5a6277yM5pyJ5paw5raI5oGv5ZWm77yB4oCdIiwic2VjdGlvbnMiOnsiYWRkZWQiOlsi6LWE5rqQ6KGl5LiB5LiL6L295ZCO56uL5Y2z55Sf5pWI44CCIl0sImltcHJvdmVkIjpbIuWQjOatpeS4lueVjOS5puaXtuS/neeVmeiHquaUueadoeebruOAgiIsIueoi+W6j+WSjOiInuWPsOWJjeerr+S4gOi1t+abtOaWsOOAgiJdfX0seyJ2ZXJzaW9uIjoiMS4wMCIsImRhdGUiOiIyMDI2LTEyLTMwIiwidGl0bGUiOiLprZToo4Hnmb7noLQiLCJzdW1tYXJ5Ijoi6a2U5aWz5a6h5Yik77yM546w5Zyo5byA5bqt44CCIiwic2VjdGlvbnMiOnsic3RvcnkiOlsi6Ieq5Yib5Li76KeS77yM5LiO54ux5Y+L57uT5LiL54m55Yir576B57uK44CCIl0sInRyaWFsIjpbIuWHuuekuuivgeeJqe+8jOaMh+WHuuivgeivjeS4reeahOefm+ebvuOAgiJdLCJtZWRpYSI6WyLlj4zniYflpLTjgIHljp/lo7Dor63pn7PkuI7ljp/nlLvmqKHlvI/jgIIiXX19XX07Cg=="
     ],
     [
       "release-notice.mjs",

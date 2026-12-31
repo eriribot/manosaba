@@ -75,6 +75,8 @@ function bindKeypad(fields,host,settings=false) {
   const preedit=picks.querySelector('output'),wordBar=picks.querySelector('.ma-pad-words');
   let mode=settings?'en':'zh', lastLetters=mode, shift=false, symbolPage=0;
   let spelling='',candidates=[],parents=[],chatShell,caret,watcher,connection,pending=false;
+  const compositions=new WeakMap(),queuedKeys=[];
+  let typed='',releasePad;
   let progress='',failure='',previous=false,next=false,iceState='雾凇词表后台加载中';
   let {scheme,system,learn,layout='center',dock='right'}=bridge.settings();
   const layoutButton=pad.querySelector('[data-key="layout"]');
@@ -179,9 +181,14 @@ function bindKeypad(fields,host,settings=false) {
   function release() {
     connection?.close();
     connection=null;
-    spelling=progress=failure='';
+    queuedKeys.length=0;
+    typed=spelling=progress=failure='';
     pending=previous=next=false;
     candidates=[];
+  }
+  function editCode(code,key) {
+    if(key==='BackSpace')return code.slice(0,-1);
+    return key?.length===1 && key!==' ' ? code+key : code;
   }
   function connect() {
     if(settings||mode!=='zh'||pad.hidden||connection)return;
@@ -207,6 +214,10 @@ function bindKeypad(fields,host,settings=false) {
         else if(m.loading)progress='载入 '+item.name+' '+m.loading+'/'+m.total;
         else {
           pending=m.pending;
+          // A commit can arrive after the next word's first keystroke.
+          // Retire only the acknowledged keys, never replay committed text.
+          const key=queuedKeys.shift();
+          typed=m.preedit?editCode(typed,key):'';
           if(m.commit)insert(m.commit);
           if(!m.pending){
             spelling=m.preedit; candidates=m.candidates;
@@ -221,8 +232,8 @@ function bindKeypad(fields,host,settings=false) {
   function send(command) {
     if(!connection?.send(command))return;
     pending=true;
-    if(command.key?.length===1&&command.key!==' ')spelling+=command.key;
-    else if(command.key==='BackSpace')spelling=spelling.slice(0,-1);
+    if(!method()?.external)queuedKeys.push(command.key);
+    spelling=editCode(spelling,command.key);
     showPicks();
   }
   function finishSpelling(useRaw=false) {
@@ -231,6 +242,29 @@ function bindKeypad(fields,host,settings=false) {
       release();
       showPicks();
     }
+  }
+  // Don't choose a word on the player's behalf during a hand-off. Keep only
+  // the unfinished built-in code on its own field, never the displayed roots,
+  // a live worker, API credentials or an external provider's key history.
+  function rememberSpelling() {
+    if(!spelling || caret?.value!==composer.value)return;
+    if(method()?.external)return finishSpelling();
+    const code=queuedKeys.reduce(editCode,typed);
+    if(code)compositions.set(composer,{...caret,scheme,code});
+  }
+  function resumeSpelling() {
+    const saved=compositions.get(composer);
+    compositions.delete(composer);
+    const resume=saved && saved.scheme===scheme && saved.value===composer.value && !method()?.external;
+    if(resume){
+      mode=lastLetters='zh';
+      composer.setSelectionRange(saved.start,saved.end);
+      readCaret();
+    }
+    drawKeys();
+    showPicks();
+    connect();
+    if(resume)for(const key of saved.code)send({key});
   }
   function showMenu(kind) {
     if(settings && kind==='scheme')return;
@@ -367,6 +401,8 @@ function bindKeypad(fields,host,settings=false) {
   }
   function hide(commit = true) {
     if (pad.hidden) return;
+    releasePad?.();
+    releasePad=undefined;
     if (commit) finishSpelling();
     release();
     wordBar.replaceChildren();
@@ -378,6 +414,10 @@ function bindKeypad(fields,host,settings=false) {
   }
   function open() {
     if (composer.disabled || composer.readOnly || !pad.hidden || system) return;
+    releasePad=bridge.claimKeypad(()=>{
+      rememberSpelling();
+      hide(false);
+    });
     pad.hidden = false;
     readCaret();
     root.setAttribute('data-manosaba-keypad','');
@@ -398,9 +438,7 @@ function bindKeypad(fields,host,settings=false) {
     pad.focus({preventScroll:true});
     followCaret(composer);
     try { navigator.virtualKeyboard?.hide?.(); } catch { /* inputmode already suppresses the native keyboard */ }
-    drawKeys();
-    showPicks();
-    connect();
+    resumeSpelling();
     if (typeof window.CloseWatcher === 'function') {
       watcher = new CloseWatcher();
       watcher.onclose = () => { hide(); (opener || composer).focus({preventScroll:true}); };
@@ -428,15 +466,19 @@ function bindKeypad(fields,host,settings=false) {
   for(const field of fields){
     function selectField(){
       if(composer===field)return;
-      finishSpelling();
-      release();
+      if(!pad.hidden){
+        rememberSpelling();
+        release();
+        touches.reset();
+      }
       composer.removeAttribute('data-ma-key-target');
       composer=field;
       if(!pad.hidden){
-        readCaret();composer.setAttribute('data-ma-key-target','');drawKeys();connect();
+        readCaret();composer.setAttribute('data-ma-key-target','');resumeSpelling();
       }
     }
     field.setAttribute('data-ma-input-field','');
+    field.addEventListener('input',()=>compositions.delete(field),listeners);
     field.addEventListener('manosaba:side-keyboard',event=>{
       event.preventDefault();
       selectField();

@@ -95,6 +95,11 @@ export function bindPadTouches({pad,keys,root,bridge,settings,press,listeners}){
     area.addEventListener('pointerdown',down,listeners);
     area.addEventListener('pointermove',move,listeners);
     for(const type of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(type,end,listeners);
+    // pointerup may already have removed the keyboard from the hit test.
+    // Cancel the touch's synthetic click before it can land in a frame below.
+    area.addEventListener('touchend',event=>{
+      if(event.cancelable && (area===keys || toolbar(event.target.closest('button'))))event.preventDefault();
+    },{...listeners,passive:false});
     // Preserve native scrolling/clicks on the candidate strip and keyboard
     // activation by assistive technology. Suppress duplicate pointer clicks.
     area.addEventListener('click',event=>{
