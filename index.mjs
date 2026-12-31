@@ -15,7 +15,8 @@ export async function init(router, hostContext) {
     const luker = await prepareLuker(router, hostContext, legacy);
     if (luker) {
       router = luker.router;
-      options = {installation: legacy ? 'luker-legacy' : 'luker', requireHost: luker.requireHost};
+      options = {installation: legacy ? 'luker-legacy' : 'luker', requireHost: luker.requireHost,
+        androidLuker:luker.android};
     }
   }
   runtime = await import('./service-runtime.mjs');

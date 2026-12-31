@@ -88,6 +88,11 @@ html[data-manosaba-sideways] > body {
 html[data-manosaba-sideways] body:has(#chat[data-manosaba-stage]) :is(#sheld,#top-settings-holder,#top-bar) {
   width:100%!important;max-width:100%;
 }
+/* Luker immersive mode sizes #sheld using an inline !important var(--doc-height).
+   After rotation the phone's width is the available height. Scope the value to this chat only. */
+html.luker-native-client[data-manosaba-sideways] body.luker-immersive-mode #sheld:has(> #chat[data-manosaba-stage]) {
+  --doc-height:100dvw;
+}
 /* ST caps its composer at the unrotated width. Use the rotated chat's width,
    and share a line only when this card's installer is the sole quick reply.
    Other scripts and players' quick replies keep the host's wrapping layout. */

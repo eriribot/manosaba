@@ -1,12 +1,14 @@
 // 仅在 Luker 宿主启用。普通酒馆仍由原路由直接读写 worlds/。
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 
 async function snapshot(store, owner, name) {
   const canonical = await store.resolveName(owner, name);
-  const record = await store.read(owner, name);
+  // 2.10 的插件接口仅公开 get/save，2.11 的 read 还能区分损坏文件。已有同名记录却读不出内容时停止。
+  const record = store.read ? await store.read(owner, name) : await store.get(owner, name).then(value=>({
+    exists:value!=null,valid:value!=null,value,
+  }));
   if (canonical == null && record?.exists === false) return null;
   if (canonical !== name || !record?.valid || !record.value?.entries ||
       typeof record.value.entries !== 'object') {
@@ -25,7 +27,8 @@ function worldbookHandler(host, handler) {
       return res.sendStatus(403);
     }
     const store = host.storage?.worldInfo;
-    if (!store?.read || !store.resolveName || !host.worldInfo?.saveWorldInfo || !host.sync?.runGatedWrite) {
+    const legacyStore = !store?.read && typeof store?.get==='function' && typeof store?.save==='function';
+    if (!store?.resolveName || (!legacyStore && (!store.read || !host.worldInfo?.saveWorldInfo)) || !host.sync?.runGatedWrite) {
       return res.status(503).json({message: '当前 Luker 未提供世界书接口，未写入。'});
     }
     const name = req.body?.worldName ?? '魔裁百破 · 酒馆演出';
@@ -39,7 +42,7 @@ function worldbookHandler(host, handler) {
     try {
       // 让原更新器在临时副本上完成清单校验、备份与三方合并。真实账号根目录仍用于备份。
       const before = await snapshot(store, owner, name);
-      worlds = await mkdtemp(path.resolve(tmpdir(), 'manosaba-book-'));
+      worlds = await mkdtemp(path.resolve(dirs.root, '.manosaba-book-'));
       const target = path.join(worlds, name + '.json');
       if (before) await writeFile(target, JSON.stringify(before));
       const user = {...req.user, directories: {...dirs, worlds}};
@@ -59,8 +62,13 @@ function worldbookHandler(host, handler) {
       // 下载期间不占用宿主写锁。等到写入时才重新确认原书，保存时复用同一把锁。
       const committed = await host.sync.runGatedWrite(owner, async () => {
         if (!isDeepStrictEqual(before, await snapshot(store, owner, name))) return false;
-        const saved = await host.worldInfo.saveWorldInfo(owner, name, next, {syncGate: false});
-        if (!saved?.ok || saved.name !== name || !isDeepStrictEqual(next, await snapshot(store, owner, name))) {
+        if (legacyStore) {
+          await store.save(owner,name,next);
+        } else {
+          const saved = await host.worldInfo.saveWorldInfo(owner, name, next, {syncGate: false});
+          if (!saved?.ok || saved.name!==name) throw Error('无法确认 Luker 已保存更新，请重新打开世界书核对。');
+        }
+        if (!isDeepStrictEqual(next, await snapshot(store, owner, name))) {
           throw Error('无法确认 Luker 已保存更新，请重新打开世界书核对。');
         }
         return true;

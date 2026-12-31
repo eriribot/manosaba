@@ -26,11 +26,23 @@
 
 只有「复制安装命令」时，先检查是否用了新版原卡和支持授权目录的浏览器。默认 `$HOME/SillyTavern` 目录还可在 Termux 新会话里粘贴面板给出的命令安装。手动安装也需重启酒馆。
 
-### iPhone 和 iPad 本机 Luker Full
+### Linux 服务器和 Docker
+
+1. 用酒馆管理员账号打开 **1.03 或更新的原卡**。通过域名连接也可以。点「安装扩展程序」，等待「扩展已安装」。这一步由酒馆从 Git 获取程序。旧卡还停在「请由服主安装」时，可在同一账号另行导入新卡完成首装，保留原聊天。
+2. 选酒馆运行方式。命令在服务器上执行一次，需要能管理这台服务器。先核对其他已装的服务端插件，开启总开关后它们也会运行。推荐使用带内置 SQLite 的 Node.js 24。
+   - **Linux 直装**。用平时启动酒馆的账号打开服务器终端，进入含有 `server.js` 和 `config.yaml` 的酒馆根目录。点「复制安装命令」，粘贴并回车。
+   - **Docker 容器**。使用酒馆官方 Compose 目录结构。确认 `config`、`data`、`plugins` 已挂载到持久存储。容器名为 `sillytavern` 时，在宿主机终端粘贴面板的命令。用面板管理或改过容器名时，点「容器内终端」，进入酒馆容器的终端，再粘贴新命令。两条命令任选其一。
+3. 看到「已安装服务和账号扩展」后保存进度，按原来的方式重启酒馆或容器。刷新页面，用原管理员账号打开「安装与资源」，点「下载并安装资源」。素材下载到服务器，连接这台酒馆的设备不必各下一份。
+
+以上命令适用于默认 `data` 目录。自定义目录见下文。程序独立放在 `data/_manosaba`，由 `plugins/manosaba` 链接过去。请保留两处目录。已装服务仍提示首次安装时，先查启动日志中的 `manosaba`、插件开关和域名反向代理是否转发酒馆的插件请求。
+
+### 安卓、iPhone 和 iPad 本机 Luker Full
 
 1. 使用支持管理员面板中「服务端插件」的 Luker Full。进入角色卡点「安装扩展程序」。当前账号需要管理员权限。Luker 会从 Git 将服务安装到 `plugins/manosaba`。
-2. 如提示启用插件，打开「用户设置 → 管理员面板 → 后端 → 配置 → 扩展与插件」，启用服务端插件并保存。
+2. 如提示启用插件，核对其他已装插件后，点「确认开启服务端插件」。也可手动进入管理员配置，在「扩展与插件」开启服务端插件。只有配置文本时，找到 `enableServerPlugins: false`，把这一行改为 `enableServerPlugins: true`，保存。保持插件目录和自动更新项不变。
 3. 保存进度，完全退出并重开 Luker。默认单账号会自动安装舞台，已有同名目录不会被安装器替换。在原聊天打开「安装与资源」，下载期间让 Luker 留在前台。
+
+安卓旧版已经看到标题，点「新游戏」却一直提示刷新时，请在 Luker 的「服务端插件」列表中更新 `manosaba`，完全退出再重开，回原聊天。修复后「新游戏」会打开主角登记。保留原资源和原聊天，无需再导入一份角色卡。
 
 ### 服主使用自定义目录时
 
@@ -62,7 +74,9 @@
 
 | 平台 | 默认资源库位置 |
 | --- | --- |
-| 安卓 Termux、Linux | `~/.local/share/manosaba/resources/` |
+| 安卓 Termux、Linux 直装 | `~/.local/share/manosaba/resources/` |
+| Docker（卡内安装命令） | `/home/node/app/data/_manosaba/resources/` |
+| 安卓 Luker Full | 应用存储下的 `luker-data/ManosabaMedia/resources/`，旧安装保留原先手动选择的位置 |
 | iPad 本机 Luker | `Luker/ManosabaMedia/resources/`，同级目录 `downloads` 存放导入用 ZIP，`voices` 存放语音 |
 | Windows | `<SillyTavern>/data/_manosaba/resources/`（由 `install.mjs` 自动设为与酒馆同盘，避开 C 盘；未设时回退 `%LOCALAPPDATA%/Manosaba/resources/`） |
 

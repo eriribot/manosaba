@@ -1,6 +1,6 @@
 {
   "version": "2.26.3",
-  "revision": 14,
+  "revision": 15,
   "packages": [
     {
       "name": "manosaba-resources-v2.26.3-720.zip",
@@ -298,6 +298,20 @@
   "manifestUrl": "https://github.com/eriribot/manosaba/releases/download/v2.26.3/release-manifest.json",
   "mirrors": [],
   "changelog": [
+    {
+      "version": "1.03",
+      "date": "2026-12-31",
+      "title": "安装与存档",
+      "summary": "“无论从哪扇门进来，钥匙都在我这儿。”",
+      "sections": {
+        "fixed": [
+          "安卓 Luker 新游戏反复提示刷新。"
+        ],
+        "improved": [
+          "云端首装支持 Linux 和 Docker。"
+        ]
+      }
+    },
     {
       "version": "1.02",
       "date": "2026-12-31",

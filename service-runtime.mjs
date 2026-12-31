@@ -24,7 +24,7 @@ export function exit(){ transfer?.abort(); stop(); }
 const loggedIn = req => Boolean(req.user?.directories?.root);
 const isManager = req => Boolean(loggedIn(req) && req.user?.profile?.admin === true);
 
-export async function init(router, hostContext, {requireHost, installation}) {
+export async function init(router, hostContext, {requireHost, installation, androidLuker}) {
   let state = {ready: false, code: 'checking'};
   let active = false, checking = null;
   let mediaContext = {mediaRoot: null, overlayRoots: [], tombstones: new Set(), voiceDirs: []};
@@ -142,7 +142,7 @@ export async function init(router, hostContext, {requireHost, installation}) {
       libraryPath: manager ? currentLib : undefined,
       locationLockedByEnv: Boolean(process.env.MANOSABA_MEDIA_HOME),
       locationPresets: presets,
-      host: hostKind,
+      host: androidLuker ? '安卓 Luker' : hostKind,
       file: edMeta.parts.length === 1 ? edMeta.parts[0].name : `${lock.version}-${currentEdition} (${edMeta.parts.length} 卷)`,
       bytes: edMeta.totalBytes,
       activeEdition: currentEdition,

@@ -10,7 +10,7 @@ async function exists(file) {
   });
 }
 
-// iOS 没有可供玩家运行的 node 命令。只为已确定的单账号补装，已有前端由更新按钮维护。
+// 移动版 Luker 在宿主进程内安装。只为已确认的单账号补装，已有前端由更新按钮维护。
 async function installFirstExtension(host, docs) {
   const users = host?.users;
   if (users?.accountsEnabled !== false || host.host.isReadOnly?.()) return;
@@ -55,19 +55,28 @@ async function installFirstExtension(host, docs) {
 }
 
 export async function prepareLuker(router, host, legacy) {
+  // Android 用 _server-plugins 别名加载模块。先解析到真实插件目录，再匹配宿主的账号根目录。
   const root = await realpath(new URL('.', import.meta.url));
   const docs = path.resolve(root, '../..');
-  // 浏览器在 iPad 上并不能证明服务跑在 iOS。Luker 还可以运行在普通桌面环境。
-  if (!legacy && (host.host.capabilities?.isMobileRuntime !== true ||
-      path.basename(docs) !== 'Documents' || path.basename(path.dirname(root)) !== 'plugins')) return null;
+  const android = !legacy && path.basename(docs) === 'luker-data';
+  if (!legacy) {
+    if (host.host.capabilities?.isMobileRuntime !== true || path.basename(path.dirname(root)) !== 'plugins') return null;
+    if (android) {
+      if (!host.host.dataRoot || await realpath(host.host.dataRoot) !== docs) return null;
+    } else if (path.basename(docs) !== 'Documents') return null;
+  }
   const media = path.join(docs, 'ManosabaMedia');
-  process.env.MANOSABA_MEDIA_HOME ??= path.join(media, 'resources');
+  // 旧安卓安装可能已把画质包和语音放在程序目录或自选位置。优先沿用，不移动也不重下。
+  const configFile=path.join(root,'media-config.json');
+  const config=android && await exists(configFile) ? JSON.parse(await readFile(configFile,'utf8')) : {};
+  if (!config?.mediaHome?.trim()) process.env.MANOSABA_MEDIA_HOME ??= path.join(media, 'resources');
   process.env.MANOSABA_DOWNLOAD_DIR ??= path.join(media, 'downloads');
-  process.env.MANOSABA_VOICE_DIR ??= path.join(media, 'voices');
+  // Android 的语音默认和实际资源目录同级。resolveVoicesRoot 也会保留单独指定的语音路径。
+  if (!android) process.env.MANOSABA_VOICE_DIR ??= path.join(media, 'voices');
   const requireHost = createRequire(path.join(root, 'luker', 'package.json'));
   requireHost.resolve('yauzl');
   await installFirstExtension(host, docs).catch(err => {
     console.warn('[manosaba] 未能补装 Luker 账号前端，保留原账号，请检查后重试。', err.message);
   });
-  return {router: lukerRoutes(router, host), requireHost};
+  return {router: lukerRoutes(router, host), requireHost, android};
 }

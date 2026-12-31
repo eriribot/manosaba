@@ -82,6 +82,13 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       & h2 {font:700 20px/1.3 var(--serif);letter-spacing:.055em;color:var(--ruby)}
       & p {font:inherit;white-space:pre-line}
       & .ms-info {font-size:13px;text-wrap:balance;color:#563b3d;white-space:pre-line;max-width:100%;user-select:text}
+      & .ms-command {
+        display:block;margin-top:9px;padding:11px 13px;background:#180e13a6;border-left:3px solid #c48077;
+        color:#fff4dc;text-align:left;font:13px/1.6 Consolas,monospace;white-space:pre-wrap;
+        word-break:normal;overflow-wrap:anywhere;direction:ltr;user-select:all;cursor:text;
+      }
+      & .ms-group:has(.ms-command) {grid-template-columns:minmax(0,1fr)}
+      & .ms-group:has(.ms-command) .ms-controls:empty {display:none}
       & progress {width:100%;height:10px;accent-color:var(--ruby)}
       & :is(.ms-actions,.ms-controls) {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       & .ms-actions {justify-content:center;margin-top:6px;width:100%}
@@ -554,19 +561,94 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
   }
 
   const refresh = () => check(true, true);
-  const again = (parent = buttons) => action(parent, '重新检查', refresh);
-  function copyText(label,text) {
+  function again(parent=buttons,primary=false) {
+    return action(parent,'重新检查',()=>{
+      // 收起上一次检查的按钮，避免较慢的响应把刚选好的终端切回部署选择页。
+      present('正在检查','正在确认酒馆服务和资源…');
+      return refresh();
+    },primary);
+  }
+  function copyText(label,text,code) {
     const button=action(buttons,label,async event=>{
       if(!event.isTrusted)return;
       try {await win.navigator.clipboard.writeText(text);button.textContent='已复制';}
-      catch {details.textContent=text;button.textContent='请长按上方文字复制';}
+      catch {
+        if(code) {
+          const range=doc.createRange();range.selectNodeContents(code);
+          const selection=win.getSelection();selection?.removeAllRanges();selection?.addRange(range);
+          button.textContent='请手动复制选中内容';
+        } else {details.textContent=text;button.textContent='请长按上方文字复制';}
+      }
     },true);
+  }
+  function serverStep(who,mode) {
+    // 终端只在服主手里。浏览器负责展示或复制，不请求宿主执行命令。
+    if(!mode) {
+      present('扩展已安装','酒馆运行在哪里？\n按服务器的安装方式选一项。');
+      group('folder','Linux 直装','服务器终端','平时进入酒馆文件夹，用 Node.js 或启动脚本运行酒馆。');
+      group('patch','Docker 容器','容器管理','平时用 Docker、Compose 或服务器面板的「容器」启动酒馆。');
+      group('screen','装过服务仍看到这里？','','先重启酒馆。若仍无效，请检查插件是否已启用，以及反向代理是否转发了酒馆的插件请求。');
+      action(buttons,'Linux 直装',()=>serverStep(who,'linux'),true);
+      action(buttons,'Docker 容器',()=>serverStep(who,'docker'),true);
+      again();return;
+    }
+    const docker=mode!=='linux',inside=mode==='inside';
+    const run='node "data/'+who.handle+'/extensions/manosaba/install-host.mjs" '+(docker?'--docker':'--linux');
+    const command=inside ? 'cd /home/node/app && '+run : docker ? 'docker exec -w /home/node/app sillytavern '+run : run;
+    present(inside?'容器内安装':docker?'Docker 安装':'Linux 安装',
+      inside?'在酒馆容器的终端里粘贴命令。':docker?'在服务器终端执行。默认容器名为 sillytavern。\n容器名不同或用面板管理时，点「容器内终端」。':
+      '用平时启动酒馆的账号登录服务器，进入有 server.js 的酒馆目录。');
+    const controls=group('folder','复制到'+(inside?'容器':'服务器')+'终端','账号 · '+who.handle,
+      docker?'请确认 config、data 和 plugins 都已挂载，重建容器后才会保留。':'命令适用于默认 data 目录。自定义目录请按安装说明指定账号。');
+    const code=el(controls.previousElementSibling,'code',command,'ms-command');
+    group('patch','确认后执行','','安装器会核对文件，备份配置并打开服务端插件。重启还会加载已装的其他插件，请先核对。');
+    group('screen',docker?'重启酒馆容器':'重启酒馆','安装成功后','先保存进度，重启后刷新页面。用管理员账号回到原聊天，点「下载并安装资源」。');
+    copyText('复制安装命令',command,code);
+    if(docker)action(buttons,inside?'服务器终端':'容器内终端',()=>serverStep(who,inside?'docker':'inside'));
+    action(buttons,'重新选择',()=>serverStep(who));again();
+  }
+  function lukerStep(who,installer) {
+    const manual=who.manual || !installer.enableLuker;
+    present(who.enabled?'请重启 Luker':'请启用服务端插件',
+      who.enabled?'保存进度，完全退出并重新打开 Luker，再回到原聊天。':
+      manual?'打开「账户 → 用户管理 → 配置」。看到 config.yaml 时需要先修改开关，再点保存。':
+      '服务插件已安装。确认后只开启「服务端插件」开关，保存后需要重启。');
+    if(!who.enabled && who.others.length)details.textContent='开启后还会加载以下插件，请先核对\n'+who.others.join('、');
+    if(who.enabled)group('patch','已找到服务目录','Luker','plugins/manosaba');
+    else if(manual) {
+      const control=group('edit','只有 config.yaml 时','','找到 enableServerPlugins，把 false 改为 true 后保存。已经是 true 就直接重启。不要改路径或自动更新项。');
+      el(control.previousElementSibling,'code','enableServerPlugins: true','ms-command');
+      group('patch','有「扩展与插件」时','另一种界面','打开「服务端插件」并保存，无需编辑文本。');
+    } else {
+      group('patch','开启服务端插件','Luker','若当前版本没有一键开关，可点「手动设置」查看配置方法。');
+      action(buttons,'确认开启服务端插件',async event=>{
+        if(!event.isTrusted)return;
+        const id=++serial;busy=true;
+        const valid=()=>id===serial && active() && desktop===installer;
+        present('正在保存','正在核对管理员和服务插件列表…');
+        try {
+          const ready=await installer.enableLuker(who,valid);
+          if(valid())lukerStep(ready,installer);
+        } catch(e) {
+          if(valid()) {
+            present('请核对插件开关',e.installHint || '未能确认配置，请重新检查或手动设置。');
+            action(buttons,'手动设置',()=>lukerStep({...who,manual:true},installer));again();
+          }
+        } finally {if(id===serial)busy=false;}
+      },true);
+      action(buttons,'手动设置',()=>lukerStep({...who,manual:true},installer));
+    }
+    group('screen','重启后下载资源','下一步','完全退出再打开 Luker，回到「安装与资源」下载画质包。');
+    again(buttons,who.enabled);
   }
   function gitStep(who) {
     const installer=desktop;
-    if(who.kind==='remote') {
-      present('请由服主安装','请在运行酒馆的设备上用管理员账号打开这张卡。\n连接其他设备时，资源和服务只需在主机安装一次。');
+    if(who.kind==='remote' && !who.serverAdmin) {
+      present('请由服主安装','请让服主用酒馆管理员账号打开这张卡，安装服务并下载资源。\n已经装过？请服主重启酒馆后重新检查。');
       again();return;
+    }
+    if(who.serverAdmin && !/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(who.handle)) {
+      present('请核对账号目录','当前目录名需要手动指定，请服主按安装说明选择账号目录。');again();return;
     }
     if(who.kind==='other') {
       present('请用本机 Chrome 打开','Windows 请在运行酒馆的电脑上使用 Chrome，允许选择酒馆文件夹。其他主机可按仓库说明安装。');
@@ -575,11 +657,14 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     const luker=who.kind==='luker',termux=who.kind==='termux';
     const mobileFolder=termux && installer.choose && installer.inspect;
     if(!who.installed) {
-      present('首次安装',luker ? '通过 Luker 从 Git 安装服务插件。\n插件会在重启后随酒馆运行。' :
+      present(who.serverAdmin?'服务器首次安装':'首次安装',who.serverAdmin?
+        '请由能管理服务器的服主操作。\n先用酒馆安装扩展，再复制一条命令到服务器。':
+        luker ? '通过 Luker 从 Git 安装服务插件。\n插件会在重启后随酒馆运行。' :
         '通过酒馆从 Git 安装当前账号的扩展。\n请只安装你信任的程序。');
       group('patch',luker?'安装服务插件':'安装扩展程序','第 1 步','由酒馆获取「魔裁百破」服务安装器。');
-      group('folder',luker?'检查插件开关':termux && !mobileFolder?'完成服务安装':'选择酒馆文件夹','第 2 步',
-        luker?'在管理员面板确认已启用服务端插件。':mobileFolder?'从左上角菜单进入 Termux，选 SillyTavern。授权后自动安装。':
+      group('folder',who.serverAdmin?'在服务器安装服务':luker?'检查插件开关':termux && !mobileFolder?'完成服务安装':'选择酒馆文件夹','第 2 步',
+        who.serverAdmin?'选择「Linux 直装」或「Docker 容器」，按提示在对应的终端执行。':
+        luker?'确认开启服务端插件并保存。':mobileFolder?'从左上角菜单进入 Termux，选 SillyTavern。授权后自动安装。':
         termux?'建议用支持选择文件夹的手机浏览器打开本机酒馆。':'选择放着 Start.bat 的文件夹，确认后写入服务插件。');
       group('screen','重启酒馆','第 3 步','回到原聊天，选择画质并下载资源。');
       action(buttons,'安装扩展程序',async event=>{
@@ -599,15 +684,8 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       },true);
       again();return;
     }
-    if(luker) {
-      present(who.enabled?'请重启 Luker':'请启用服务端插件',
-        who.enabled?'已检测到服务插件。保存进度，完全退出并重新打开 Luker，再回到原聊天。':
-        '打开「用户设置 → 管理员面板 → 后端 → 配置 → 扩展与插件」，开启服务端插件并保存，再重启 Luker。');
-      if(!who.enabled && who.others.length)details.textContent='开启后还会加载以下插件，请先核对\n'+who.others.join('、');
-      group('patch','已找到服务目录','Luker','plugins/manosaba');
-      group('screen','重启后下载资源','下一步','打开「安装与资源」，选择画质和语音。');
-      action(buttons,'重新检查',refresh,true);return;
-    }
+    if(luker)return lukerStep(who,installer);
+    if(who.serverAdmin)return serverStep(who);
     if(termux && !mobileFolder) {
       if(!/^[A-Za-z0-9_-]+$/.test(who.handle)) {
         present('请由服主完成安装','该账号需要自定义路径，请按 Git 仓库里的安装说明操作。');again();return;
@@ -1188,7 +1266,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     action(buttons, '确认清理', () => cleanup(opts));
   }
 
-  // 现有 Luker 安装包把三个目录固定在 Documents 下。按主机路径识别，避免把
+  // iOS 版 Luker 把三个目录固定在 Documents 下。按主机路径识别，避免把
   // iPad 浏览器连接的 Windows / Termux 酒馆误当作本机，也不显示沙盒标识。
   function isLuker(s) {
     return s.locationLockedByEnv && s.libraryPath?.replaceAll('\\','/').endsWith('/Documents/ManosabaMedia/resources');
@@ -1246,6 +1324,8 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     if (isLuker(s)) {
       group('folder', '保存位置', free, '我的 iPad → Luker → ManosabaMedia → resources');
       if (s.manager && !s.download && s.editions) action(buttons, '下载资源', () => openDownloads(s));
+    } else if (s.host==='安卓 Luker' && s.libraryPath?.endsWith('/luker-data/ManosabaMedia/resources') && s.locationLockedByEnv) {
+      group('folder','保存位置',free,'Luker 应用存储 → ManosabaMedia → resources');
     } else if (s.libraryPath || s.location) {
       const row = group('folder', '保存位置', free, displayPath(s, s.libraryPath || s.location));
       if (s.locationLockedByEnv) el(row, 'span', '服主指定', 'ms-meta');

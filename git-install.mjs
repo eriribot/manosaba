@@ -9,7 +9,8 @@ export function createGitInstall(win, git, windows) {
       credentials:'same-origin',cache:'no-store',redirect:'error',signal:win.AbortSignal.timeout(timeout),
       ...(data && {method:'POST',headers:{...ctx().getRequestHeaders(),'Content-Type':'application/json'},body:JSON.stringify(data)}),
     });
-    if(result.status===401 || result.status===403)fail('请使用本机酒馆的管理员账号登录后重试。');
+    if(result.status===401 || result.status===403)fail('请使用这台酒馆的管理员账号登录后重试。');
+    if(path==='/api/users/config/structured/save' && [404,405].includes(result.status))return null;
     if(result.status===409)fail('已存在同名目录，文件未覆盖。请先重新检查安装状态。');
     if(!result.ok)fail(data && path.endsWith('/install')
       ? '酒馆从 Git 安装失败。请检查主机能否连接 GitHub、仓库是否已发布，再点「重新检查」。'
@@ -24,7 +25,7 @@ export function createGitInstall(win, git, windows) {
       Number.isSafeInteger(published.revision) && published.revision>git.revision &&
       [published.sha256,published.planSha256].every(s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s));
     if(meta?.js!=='git-installer.js' || (!same(published,git) && !newer)) {
-      fail('Git 安装器与本卡版本不同。请核对发行版本，已装扩展可在扩展设置中打开「魔裁百破 · 服务安装器」。');
+      fail('安装器与本卡版本不符。请在酒馆「管理扩展程序」中更新「魔裁百破 · 服务安装器」，刷新后重试。');
     }
     return published;
   }
@@ -38,7 +39,7 @@ export function createGitInstall(win, git, windows) {
   async function status() {
     if (win.top!==win) return {kind:'remote'};
     const [version,me]=await Promise.all([request('/version'),request('/api/users/me')]);
-    if(!me?.admin || typeof me.handle!=='string' || !me.handle) return {kind:'remote'};
+    if(me?.admin!==true || typeof me.handle!=='string' || !me.handle) return {kind:'remote'};
     const who={handle:me.handle,version:version.pkgVersion};
     if (version.lukerVersion || version.agent?.startsWith('Luker:')) {
       const state=await request('/api/users/plugins/list',{});
@@ -47,14 +48,20 @@ export function createGitInstall(win, git, windows) {
       }
       const existing=state.plugins.find(p=>p.directory?.toLowerCase()==='manosaba');
       const others=state.plugins.filter(p=>p!==existing).map(p=>p.directory);
-      return {...who,kind:'luker',installed:!!existing,enabled:state.enabled,others};
+      // 2.10 的「运行时配置」只有 YAML 编辑器，不支持按字段保存。
+      const manual=/^v?2\.10\./.test(version.lukerVersion);
+      return {...who,kind:'luker',installed:!!existing,enabled:state.enabled,others,manual};
     }
-    if(!local || !version.agent?.startsWith('SillyTavern:'))return {kind:'remote'};
+    if(!version.agent?.startsWith('SillyTavern:'))return {kind:'remote'};
     const [major,minor,patch]=String(who.version).split('.').map(Number);
     if (!(major>1 || major===1 && (minor>19 || minor===19 && patch>=1))) fail('请先把酒馆更新到 1.19.1 或更高版本。');
-    const android=/Android/i.test(win.navigator.userAgentData?.platform || win.navigator.userAgent);
-    const kind=android ? 'termux' : windows ? 'windows' : 'other';
+    const platform=win.navigator.userAgentData?.platform || win.navigator.userAgent;
+    const android=/Android/i.test(platform);
+    // 连接远端时浏览器的平台不能用来判断服务跑在哪里。只有已登录的普通酒馆管理员可继续。
+    const serverAdmin=!local || (!android && /Linux/i.test(platform));
+    const kind=serverAdmin ? 'remote' : android ? 'termux' : windows ? 'windows' : 'other';
     if(kind==='other')return {...who,kind};
+    if(serverAdmin)who.serverAdmin=true;
     const extensions=await request('/api/extensions/discover');
     if(!Array.isArray(extensions))fail('无法读取当前账号的扩展列表。');
     const found=extensions.find(e=>e.name?.toLowerCase()===name);
@@ -66,12 +73,32 @@ export function createGitInstall(win, git, windows) {
     }
     return {...who,kind,installed:!!found};
   }
-  async function installGit(who,active) {
+  async function recheck(who,active) {
     const latest=await status();
     if(!active() || latest.kind!==who.kind || latest.handle!==who.handle || latest.version!==who.version ||
-       latest.enabled!==who.enabled || JSON.stringify(latest.others)!==JSON.stringify(who.others)) {
+       latest.serverAdmin!==who.serverAdmin || latest.manual!==who.manual || latest.enabled!==who.enabled ||
+       JSON.stringify(latest.others)!==JSON.stringify(who.others)) {
       fail('酒馆、角色或账号已切换，请重新检查。');
     }
+    return latest;
+  }
+  async function enableLuker(who,active) {
+    const current=await recheck(who,active);
+    if(current.kind!=='luker' || !current.installed || current.enabled!==false)fail('服务插件状态已变化，请重新检查。');
+    if(current.manual)return current;
+    // 只提交管理员在面板上确认的开关，旧版不读写整份配置。
+    const result=await request('/api/users/config/structured/save',{changes:{enableServerPlugins:true}});
+    if(!active())return;
+    if(result===null)return {...current,manual:true};
+    if(!result?.ok || result.appliedKeys?.length!==1 || result.appliedKeys[0]!=='enableServerPlugins' ||
+       result.overriddenKeys?.includes('enableServerPlugins'))fail('未能确认开关生效，请在 Luker 配置中检查服务端插件。');
+    const ready=await status();
+    if(ready.kind!=='luker' || ready.handle!==who.handle || !ready.installed || !ready.enabled)
+      fail('尚未读到已开启的插件开关，请在 Luker 配置中核对并重启。');
+    return ready;
+  }
+  async function installGit(who,active) {
+    const latest=await recheck(who,active);
     if(latest.installed) return latest;
     if(latest.kind==='luker') {
       // Luker 2.11 只支持仓库默认分支。未发布、走错分支时不能把旧服务装进 plugins。
@@ -80,7 +107,7 @@ export function createGitInstall(win, git, windows) {
       if(!active())return;
       const result=await request('/api/users/plugins/install',{repoUrl:git.url},180000);
       if(!result?.ok || result.plugin?.directory!=='manosaba')fail('未能确认 Luker 的安装结果，请重新检查。');
-    } else if(latest.kind==='windows' || latest.kind==='termux') {
+    } else if(latest.kind==='windows' || latest.kind==='termux' || latest.serverAdmin) {
       const result=await request('/api/extensions/install',{url:git.url,global:false,branch:git.branch},180000);
       if(result?.folderName!=='manosaba')fail('酒馆返回的扩展目录与预期不同，请重新检查。');
     } else fail('请在运行酒馆的设备上安装。');
@@ -89,5 +116,5 @@ export function createGitInstall(win, git, windows) {
     if(!ready.installed || ready.kind!==who.kind || ready.handle!==who.handle)fail('未能在原账号确认安装，请重新检查。');
     return ready;
   }
-  return {git,status,installGit,choose:windows?.choose,inspect:windows?.inspect};
+  return {git,status,installGit,enableLuker,choose:windows?.choose,inspect:windows?.inspect};
 }
