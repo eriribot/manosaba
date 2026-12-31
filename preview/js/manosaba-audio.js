@@ -20,7 +20,8 @@
   function fileURL(base, file) {
     const url = new URL(file.split('/').map(encodeURIComponent).join('/'), base);
     // The shared 8080 entry uses its original saves. Its static host cannot decode Steam voice bundles.
-    if (url.origin === 'http://127.0.0.1:8080' && file.startsWith('Voice/_bundled/')) url.port = '8081';
+    if (typeof __MSB_EMBEDDED__ === 'undefined' && url.origin === 'http://127.0.0.1:8080' &&
+        file.startsWith('Voice/_bundled/')) url.port = '8081';
     return url.href;
   }
 

@@ -1,6 +1,7 @@
 import {publicPlayer} from './player-state.mjs';
 import {plain,writableScene,sceneFields,baipoRecord,publishVariables} from './baipo-variables.mjs';
-import {playerActionText} from './stage-choice.mjs';
+import {backlogWarning,bookRequest,isBacklogNotice,isStoryMessage} from './identity.mjs';
+import {playerActionText,historicalPlayerText} from './stage-choice.mjs';
 import {syncFreshInvestigation} from './investigation-memory.mjs';
 import {dateLabel} from './manosaba-story-time.js';
 import {bondMap} from './manosaba-verdict-map.js';
@@ -56,7 +57,7 @@ function copyOpening(baseline,text,draft) {
 function precedingUser(chat,index) {
   for (let i=index-1;i>=0;i--) {
     const message=chat[i];
-    if (message.is_system || (message.extra?.bbs_internal_notice && message.extra.bbs_omit)) continue;
+    if (!isStoryMessage(message)) continue;
     return message.is_user ? message : undefined;
   }
 }
@@ -70,7 +71,7 @@ function stored(extra, started) {
 // A cancelled request for a second take can lose gen_started on the message
 // while leaving the single persisted swipe and its receipt intact.
 function onlyTake(message) {
-  if (message.is_user || message.is_system || message.swipes?.length!==1 || message.swipe_info?.length!==1 ||
+  if (!isStoryMessage(message) || message.is_user || message.swipes?.length!==1 || message.swipe_info?.length!==1 ||
       message.swipes[0]!==message.mes || !textReply(message.mes)) return null;
   const info=message.swipe_info?.[0], top=message.extra?.[field];
   const receipt=stored(info?.extra,info?.gen_started);
@@ -78,11 +79,11 @@ function onlyTake(message) {
     top.replyKey===receipt.replyKey && top.started===receipt.started && sameRoom(top,receipt) ? receipt : null;
 }
 
-export async function nodeRequest(action, scope, payload) {
+export async function nodeRequest(action, scope, payload, request = fetch) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8500);
   try {
-    const response = await fetch('/api/plugins/manosaba/nodes/' + action, {
+    const response = await request('/api/plugins/manosaba/nodes/' + action, {
       method: 'POST', credentials: 'same-origin', headers: SillyTavern.getContext().getRequestHeaders(),
       body: JSON.stringify({ ...scope, ...payload }), signal: controller.signal,
     });
@@ -186,7 +187,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       if (receipt.ai) {
         const prepared=receipt.prepare && await request('prepare',room,{...receipt.prepare,requestId:receipt.requestId});
         if (receipt.prepare?.parentReplyKey && prepared?.baseline !== undefined) {
-          const turn=receipt.playerTurn?.text || playerActionText(precedingUser(getContext().chat,floorIndex));
+          const turn=receipt.playerTurn?.text || historicalPlayerText(precedingUser(getContext().chat,floorIndex));
           receipt.baseline=copyOpening(prepared.baseline,turn,receipt.bondDraft);
         }
         let play = pending.get(receipt);
@@ -256,11 +257,23 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     return stage && await syncStage(stage,nodeId);
   }
 
+  const warnings=new WeakSet();
+  function checkBacklog(message=getContext().chat.at(-1)){
+    if (!isBacklogNotice(message) || warnings.has(message) || !currentRoom() ||
+        message!==getContext().chat.at(-1)) return;
+    warnings.add(message);
+    if (generation && !generation.messages.size && sameRoom(generation.room,currentRoom())){
+      generation=null;
+      director?.clearWriter?.();
+    }
+    if (!working.size && waitInfo.phase==='writing') pushWait({phase:'idle'});
+    notify('warning',backlogWarning);
+  }
   function remember() {
     seenRoom = currentRoom();
     const chat = getContext().chat;
     seen = seenRoom ? chat.map((_,i)=>selected(i,seenRoom,chat)) : [];
-    variants = !seenRoom ? [] : chat.flatMap((m,i)=>[seen[i],...(m.swipe_info || []).map(s=>stored(s?.extra,s?.gen_started))]
+    variants = !seenRoom ? [] : chat.flatMap((m,i)=>!isStoryMessage(m) || m.is_user ? [] : [seen[i],...(m.swipe_info || []).map(s=>stored(s?.extra,s?.gen_started))]
       .filter(r=>r?.ai && sameRoom(r,seenRoom)));
   }
 
@@ -388,6 +401,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   }
 
   async function begin(type, options, dryRun) {
+    if(bookRequest(options))return;
     // A disconnected generation can exit without STOPPED or ENDED. Never
     // expose a preceding appointment to a dry run or background request.
     if(generation?.bondWriter)director?.clearWriter?.();
@@ -736,6 +750,9 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   }
 
   async function received(index, type) {
+    const candidate=getContext().chat[index];
+    if (isBacklogNotice(candidate)) return checkBacklog(candidate);
+    if (!isStoryMessage(candidate)) return;
     const run = generation;
     if (!run || run.blocked || !types.has(type) || index <= 0 || !sameRoom(run.room, currentRoom())) return;
     if(run.siblingIndex!==undefined && index!==run.siblingIndex){
@@ -768,7 +785,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       // A late Izumi transfer can miss the pre-WI hook. Re-read the actual
       // neighbour before both arranging and committing, never the AI's advice.
       run.refreshChapter?.(user,false);
-      const text=playerActionText(user);
+      const text=historicalPlayerText(user);
       if(run.baseline?.originalCue){
         const draft=bookingFor(text)?.[0];
         if(!matchingBond(run.baseline.originalCue,text,run.baseline.morning) ||
@@ -830,7 +847,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
 
   function selected(index, room=currentRoom(), chat=getContext().chat, version) {
     const message = chat[index];
-    if (!(index > 0) || !message || message.is_user || message.is_system) return null;
+    if (!(index > 0) || !isStoryMessage(message) || message.is_user) return null;
     const alternative = version!==undefined && version!==(message.swipe_id ?? 0);
     if (!textReply(alternative ? message.swipes?.[version] : message.mes)) return null;
     const source = alternative ? message.swipe_info?.[version] : message;
@@ -929,7 +946,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   async function edited(index) {
     freshReport=undefined;
     const old=selected(index),room=currentRoom(),message=getContext().chat[index];
-    if (!old?.ai || !room || !message) return;
+    if (!old?.ai || !room || !message || message.is_system) return;
     const text=message.mes,swipe=message.swipe_id??0,requestId=uuid();
     try {
       const receipt=receiptFor({room,requestId,ai:true,expected:old.nodeId,
@@ -1034,6 +1051,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   });
   events.on(e.CHAT_CHANGED, () => {
     if (!sameRoom(seenRoom,currentRoom())) {
+      const existing=getContext().chat.at(-1);
+      if(isBacklogNotice(existing))warnings.add(existing);
       freshReport=undefined;
       for (const controller of controllers) controller.abort();
       activeArrange = null;
@@ -1050,7 +1069,10 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     events.on(e.MESSAGE_DELETED,deleted);
   }
   remember();
+  const existing=getContext().chat.at(-1);
+  if (isBacklogNotice(existing)) warnings.add(existing);
   return {
+    checkBacklog,
     selected,
     prepareSkip,
     refreshChapterWriter(type='normal'){

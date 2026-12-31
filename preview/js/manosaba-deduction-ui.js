@@ -7,6 +7,7 @@ import {bookData} from './manosaba-trial.js';
 let stylesheet,entries;
 function loadStyles(){
   if(stylesheet)return stylesheet;
+  if(document.querySelector('style[data-manosaba-deduction]'))return stylesheet=Promise.resolve();
   const link=document.createElement('link');
   link.rel='stylesheet';
   link.href=new URL('../manosaba-deduction.css',import.meta.url).href;

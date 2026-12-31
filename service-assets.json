@@ -1,66 +1,83 @@
 {
   "version": "2.26.3",
-  "revision": 15,
+  "revision": 21,
   "packages": [
     {
-      "name": "manosaba-resources-v2.26.3-720.zip",
-      "bytes": 955082228,
-      "sha256": "32abdc2f53b6459c92bcabaf30c07f6c00d69f1a2d7d3229d1dfca0d99d94a75",
+      "name": "manosaba-resources-v2.26.3-r20-720.zip",
+      "bytes": 965711304,
+      "sha256": "253621f684b2bc0593d0662ea50d6e9e014c3c0098c79eb2b5431d7f6784a3f4",
       "index": "data-files.json",
-      "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
-      "count": 4734
+      "indexSha256": "9002d6cb5a5df69e1a011401d849b8434ff30f7688781b440a1908b8e11a02bc",
+      "count": 4738
     }
   ],
   "editions": {
     "720": {
       "label": "720p 精简版（省空间）",
-      "baseId": "2.26.3-720-32abdc2f53b6",
+      "baseId": "2.26.3-720-253621f684b2",
       "profile": "720",
-      "totalBytes": 955082228,
-      "count": 4734,
-      "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
+      "totalBytes": 965711304,
+      "count": 4738,
+      "indexSha256": "9002d6cb5a5df69e1a011401d849b8434ff30f7688781b440a1908b8e11a02bc",
       "parts": [
         {
-          "name": "manosaba-resources-v2.26.3-720.zip",
+          "name": "manosaba-resources-v2.26.3-r20-720.zip",
           "part": 1,
-          "bytes": 955082228,
-          "sha256": "32abdc2f53b6459c92bcabaf30c07f6c00d69f1a2d7d3229d1dfca0d99d94a75",
+          "bytes": 965711304,
+          "sha256": "253621f684b2bc0593d0662ea50d6e9e014c3c0098c79eb2b5431d7f6784a3f4",
           "index": "data-files.json",
-          "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
-          "count": 4734
+          "indexSha256": "9002d6cb5a5df69e1a011401d849b8434ff30f7688781b440a1908b8e11a02bc",
+          "count": 4738
         }
       ]
     },
     "full": {
       "label": "WebP 原画满血版（含双 1080p OP）",
-      "baseId": "2.26.3-full-aa3c6c953838",
+      "baseId": "2.26.3-full-9345346f7107",
       "profile": "full",
-      "totalBytes": 1887969788,
-      "count": 4734,
-      "indexSha256": "aa3c6c953838c0f0ea3fe7dda7de0d0340674c37ad0dad7b3eebdf42de5e8b2a",
+      "totalBytes": 1898598721,
+      "count": 4738,
+      "indexSha256": "9345346f7107411882d6916a7844d7c73ac3bebb10adcd87ac9f3ab78b554b30",
       "parts": [
         {
-          "name": "manosaba-resources-v2.26.3-full-part1.zip",
+          "name": "manosaba-resources-v2.26.3-r20-full-part1.zip",
           "part": 1,
-          "bytes": 943218084,
-          "sha256": "93ed6236ababedd8ed22f8eb0bb8da2357a33ecacb444a279830ed366ea3c1ec",
+          "bytes": 949897410,
+          "sha256": "e739ca11f43dfd65a69de5adb4d3db3cfbc2cb42cd1a949fbb349782a27aeacc",
           "index": "data-files.json",
-          "indexSha256": "58d6b72a927879eb76e173378b0e00043e6e624fba2577d16a6dc994f5a19963",
-          "count": 2367
+          "indexSha256": "efab59a82ba5752d94583d2da36010e3d5153c2dd1d2bd29753e8848048dea3e",
+          "count": 2370
         },
         {
-          "name": "manosaba-resources-v2.26.3-full-part2.zip",
+          "name": "manosaba-resources-v2.26.3-r20-full-part2.zip",
           "part": 2,
-          "bytes": 944751704,
-          "sha256": "c08852ac79f6b97224d3548eaab60cbee9480557a79379b96a0c4f31a44b2eb6",
+          "bytes": 948701311,
+          "sha256": "f47f8a565ff82d069aaa03b96c3ed0959c21adc8c4d584e7ff3d0db53e376efc",
           "index": "data-files.json",
-          "indexSha256": "3104a5657d1d4709fa33f39c37acacc4b18c5bbf6d1c72fb27a7ef9919e9c6a6",
-          "count": 2367
+          "indexSha256": "bd09215e31652bd2db59c93ad831e09c4179f66412f5ec459352485fcd56cb5d",
+          "count": 2368
         }
       ]
     }
   },
-  "patches": [],
+  "patches": [
+    {
+      "id": "lexicon-104",
+      "label": "横向键盘 · 雾凇拼音与魔裁词表",
+      "name": "manosaba-patch-lexicon-104.zip",
+      "bytes": 9926360,
+      "sha256": "2d465a0829ca3b44d6b908ca8b31aff3b679389b7d99ea11bcfbd544365a167e",
+      "index": "patch-files.json",
+      "indexSha256": "7effd50ef5bc88baa00ad93fbc7a812651a7f3479c5eb3dac95cd30fbfc86d64",
+      "count": 4,
+      "tombstones": 0,
+      "profiles": [
+        "720",
+        "full"
+      ],
+      "noticeAt": "2027-01-01T00:00:00+08:00"
+    }
+  ],
   "bundledPatches": [
     {
       "id": "journal-101-ema",
@@ -299,6 +316,33 @@
   "mirrors": [],
   "changelog": [
     {
+      "version": "1.04",
+      "date": "2027-01-01",
+      "noticeAt": "2027-01-01T00:00:00+08:00",
+      "title": "零点，想对你说",
+      "journal": {
+        "kind": "major",
+        "artwork": "newyear-2027",
+        "character": "Ema",
+        "outfit": "smile"
+      },
+      "summary": "“再靠近一点。新年的第一张照片，一个人也不能少！”",
+      "sections": {
+        "added": [
+          "安卓 TT 2.5.1 可用酒馆助手导入同一张卡，云端下载 720p 资源。TT、Luker 和 SillyTavern 各自保留本机存档。",
+          "横向键盘支持拼音、五笔、粤拼和仓颉。两档资源均附雾凇词表与游戏专名，试试用 yyam 输入「樱羽艾玛」。"
+        ],
+        "fixed": [
+          "柏宝书隐藏开场或旧楼后，仍能读档、查看楼层和回放。删除末楼不会把隐藏的剧情一起回溯。",
+          "清除演出里的时间、物品和变量旁注。后台摘要与主笔分开处理，漏摘拦截时舞台会提醒。"
+        ],
+        "improved": [
+          "可选居中、分体和可拖动的悬浮键盘。按下预览，滑动纠偏，松手输入。切回横向键盘后保留草稿与布局。",
+          "1.03 老玩家更新程序并重启酒馆，再点「热更补丁」补齐词表。保留原资源与世界书。"
+        ]
+      }
+    },
+    {
       "version": "1.03",
       "date": "2026-12-31",
       "title": "安装与存档",
@@ -363,8 +407,8 @@
   ],
   "components": {
     "media": {
-      "baseId720": "2.26.3-720-32abdc2f53b6",
-      "baseIdFull": "2.26.3-full-aa3c6c953838",
+      "baseId720": "2.26.3-720-253621f684b2",
+      "baseIdFull": "2.26.3-full-9345346f7107",
       "voicesCount": 35,
       "voicesTotalBytes": 4593080531
     },
@@ -378,5 +422,66 @@
       "entriesCount": 102
     },
     "service": null
-  }
+  },
+  "previousEditions": {
+    "720": {
+      "label": "720p 精简版（省空间）",
+      "baseId": "2.26.3-720-32abdc2f53b6",
+      "profile": "720",
+      "totalBytes": 955082228,
+      "count": 4734,
+      "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
+      "parts": [
+        {
+          "name": "manosaba-resources-v2.26.3-720.zip",
+          "part": 1,
+          "bytes": 955082228,
+          "sha256": "32abdc2f53b6459c92bcabaf30c07f6c00d69f1a2d7d3229d1dfca0d99d94a75",
+          "index": "data-files.json",
+          "indexSha256": "8805221ff35f66c07143312395ab9e90489fd35473a0114dee1890906f37d5de",
+          "count": 4734
+        }
+      ]
+    },
+    "full": {
+      "label": "WebP 原画满血版（含双 1080p OP）",
+      "baseId": "2.26.3-full-aa3c6c953838",
+      "profile": "full",
+      "totalBytes": 1887969788,
+      "count": 4734,
+      "indexSha256": "aa3c6c953838c0f0ea3fe7dda7de0d0340674c37ad0dad7b3eebdf42de5e8b2a",
+      "parts": [
+        {
+          "name": "manosaba-resources-v2.26.3-full-part1.zip",
+          "part": 1,
+          "bytes": 943218084,
+          "sha256": "93ed6236ababedd8ed22f8eb0bb8da2357a33ecacb444a279830ed366ea3c1ec",
+          "index": "data-files.json",
+          "indexSha256": "58d6b72a927879eb76e173378b0e00043e6e624fba2577d16a6dc994f5a19963",
+          "count": 2367
+        },
+        {
+          "name": "manosaba-resources-v2.26.3-full-part2.zip",
+          "part": 2,
+          "bytes": 944751704,
+          "sha256": "c08852ac79f6b97224d3548eaab60cbee9480557a79379b96a0c4f31a44b2eb6",
+          "index": "data-files.json",
+          "indexSha256": "3104a5657d1d4709fa33f39c37acacc4b18c5bbf6d1c72fb27a7ef9919e9c6a6",
+          "count": 2367
+        }
+      ]
+    }
+  },
+  "inputModule": {
+    "id": "msb-input-v1",
+    "source": "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9",
+    "files": {
+      "resource/Keyboard/base.dict.yaml.gz": "024447d7253aa57ea72b29eaeb2676cb8df360b8902237876a139f57a445fec5",
+      "resource/Keyboard/ext.dict.yaml.gz": "f210ea4690e13c9d7577ff687488b972097cd6647978f48c4217de7892cfc517",
+      "resource/Keyboard/msb_game.txt": "328bee34f219908056ba4954d9f87a6782f89e31bfc904d837c38a258ae3cc32",
+      "resource/Keyboard/RIME-ICE-LICENSE.txt": "85727296339f84963a8d0fa7aa2c35ed365c2a149b5f8c1ff461e3f0f44f00e3"
+    },
+    "patchId": "lexicon-104"
+  },
+  "cloudUsesPrevious": false
 }

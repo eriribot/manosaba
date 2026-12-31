@@ -478,6 +478,34 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
         width:calc(100dvw - 16px);height:min(880px,100dvh - 18px);max-height:calc(100dvh - 18px);aspect-ratio:auto;
       }
     }
+    #manosaba-service-panel[data-journal] {
+      & .mj-portrait[data-group] {
+        inset:18% 5.6% max(17%,52px);background:none;display:grid;place-items:center;overflow:visible;pointer-events:auto;
+        container-type:size;grid-template: minmax(0,1fr) / minmax(0,1fr)
+      }
+      & .mj-portrait[data-group] .mj-figure {
+        position:static;max-width:100%;width:min(100%,164cqh);height:auto;max-height:100%;object-fit:contain;
+        transform:rotate(-2deg);filter:drop-shadow(.12cqi .32cqi .52cqi #25141c80);
+        padding:1.2cqi;background:#fff9e9;box-sizing:border-box;mask-image:none
+      }
+      & .mj-portrait[data-group] + .mj-sign {display:none}
+      & .mj-book button.mj-enlarge {position:absolute;inset:0;min-height:0;width:100%;cursor:zoom-in}
+      & .mj-book button.mj-full-photo {
+        position:absolute;inset:0;z-index:8;width:100%;height:100%;background:#110e13;cursor:zoom-out
+      }
+      & .mj-full-photo img {display:block;width:100%;height:100%;object-fit:contain}
+      & .mj-full-photo::after {content:'收起合照';position:absolute;bottom:2%;right:2%;padding:.5em .85em;
+        color:#fff8ef;background:#1e0f1dde;border:1px solid #e0c09d80;font:500 14px/1.45 var(--serif)}
+      & .mj-book .mj-shot[data-group] img {object-fit:cover;object-position:center}
+      & .mj-book :is(.mj-enlarge,.mj-full-photo)[hidden] {display:none!important}
+    }
+    @container (max-width:569px) {
+      #manosaba-service-panel[data-journal] .mj-left:has([data-group]) {
+        & .mj-heading {left:48%;width:42%;font-size:clamp(16px,4.9cqi,24px)}
+        & .mj-portrait[data-group] {inset:6% 54% 8% 3%}
+        & .mj-tools {left:47%;right:1%}
+      }
+    }
     @media(prefers-reduced-motion:reduce){
       #manosaba-service-panel .mj-book button {transition:none}
     }`;
@@ -953,11 +981,12 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
   }
   function markSeenVersion(v) {
     try { if (v) win.localStorage?.setItem('manosaba.changelog.seen', String(v)); } catch {}
+    win.manosabaService?.readNotice?.(v);
   }
   // 旧服务的日志包含工程版本。优先读取能保留 1.00 尾零的玩家记录。
   async function playerNotes(updates) {
     const visible = list => Array.isArray(list)
-      ? list.filter(v=>typeof v?.version==='string' && /^[1-9]\d*\.\d{2}$/.test(v.version))
+      ? list.filter(v=>(v?.noticeAt==null || Date.parse(v.noticeAt)<=Date.now()) && typeof v?.version==='string' && /^[1-9]\d*\.\d{2}$/.test(v.version))
         .sort((a,b)=>Number(b.version)-Number(a.version)).slice(0,5) : [];
     const notes=visible(updates?.changelog);
     if (notes.length || !localNotes || updates?.publicOnly) return notes;
@@ -1078,7 +1107,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
   function openChangelog(s, checked=false) {
     if (!active()) return;
     const u = s.updates;
-    const list = Array.isArray(u?.changelog) ? u.changelog : [];
+    const list = Array.isArray(u?.changelog) ? u.changelog.filter(v=>v?.noticeAt==null || Date.parse(v.noticeAt)<=Date.now()) : [];
     if (!list.length) {
       present('更新日志', u?.publicOnly && !u.remoteReachable ? '未能取得云端通告，请稍后再试。' : '当前没有可读的日志。');
       action(buttons,'返回',refresh);
@@ -1092,11 +1121,28 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     const book = el(pages,'div',null,'mj-book');
     const left = el(book,'div',null,'mj-left');
     const title = el(left,'h2',null,'mj-heading');
-    el(title,'span','更新日志');
+    const titleLabel=el(title,'span','更新日志');
     const frame = el(left,'div',null,'mj-portrait');
     const figure = el(frame,'img',null,'mj-figure');
     figure.draggable = false;
     figure.alt = '';
+    const enlarge = action(frame,'',()=>{
+      fullImage.src=figure.src;
+      full.hidden=false;
+      full.focus({preventScroll:true});
+    });
+    enlarge.className='mj-enlarge';
+    enlarge.setAttribute('aria-label','放大 2027 新年合照');
+    enlarge.title='点开查看完整合照';
+    const full=action(book,'',()=>{
+      full.hidden=true;
+      enlarge.focus({preventScroll:true});
+    });
+    full.hidden=true;
+    full.className='mj-full-photo';
+    full.setAttribute('aria-label','收起合照');
+    const fullImage=el(full,'img');
+    fullImage.alt='魔裁百破 · 2027 新年合照';
     const sign = el(left,'div',null,'mj-sign');
     const nav = el(left,'div',null,'mj-tools');
     action(nav,'返回',refresh);
@@ -1186,6 +1232,10 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     }));
     const warden = {name:'典狱长',icon:'UI/WitchBook/Profile_Warden.png',art:'Characters/warden/12.png'};
     function presenter({journal}) {
+      if(journal?.kind==='major' && journal.artwork==='newyear-2027'){
+        const art='CharacterPreviews/newyear-2027.jpg';
+        return {name:'2027 新年合照',icon:art,art,group:true};
+      }
       if (journal?.kind !== 'major' || !names.has(journal.character)) return warden;
       const id = journal.character;
       const outfit=journal.outfit ?? 'regular';
@@ -1195,7 +1245,12 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     }
     const hosts = list.map(presenter);
     function showHost(host) {
-      frame.toggleAttribute('data-guest',host !== warden);
+      frame.toggleAttribute('data-guest',host !== warden && !host.group);
+      frame.toggleAttribute('data-group',!!host.group);
+      titleLabel.textContent=host.group?'新年特刊':'更新日志';
+      enlarge.hidden=!host.group;
+      full.hidden=true;
+      figure.alt=host.group?'魔裁百破 · 2027 新年合照':'';
       figure.src=base+'resource/'+host.art;
       sign.replaceChildren();
       for (const c of host.name) el(sign,'span',c);
@@ -1203,6 +1258,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     const shots = list.map((v,i)=>{
       const b = action(reel,'',()=>select(i));
       b.className='mj-shot';
+      b.toggleAttribute('data-group',!!hosts[i].group);
       b.title = v.version + ' · ' + v.title;
       b.setAttribute('aria-label',b.title);
       const image = el(b,'img');
@@ -1251,6 +1307,10 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       else if (x + target.offsetWidth > reel.scrollLeft + reel.clientWidth) reel.scrollLeft=x + target.offsetWidth - reel.clientWidth;
     }
     book.addEventListener('keydown',e=>{
+      if(!full.hidden){
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();full.click();}
+        return;
+      }
       if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
       e.preventDefault();e.stopPropagation();
       turn(e.key==='ArrowLeft'?-1:1);
@@ -1390,7 +1450,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     }
   }
 
-  async function check(show = false, deep = true) {
+  async function check(show = false, deep = true, journal = false) {
     const item = current();
     if (!item) { selected = null; close(); return; }
     selected = item.id;
@@ -1459,6 +1519,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       const error = job?.phase === 'error' && (job.message || errors[job.code]);
       if (s.ready) {
         if (!show) { close(); return; }
+        if (journal && s.updates?.changelog?.length && !error) { openChangelog(s); return; }
         const frame = doc.querySelector('#manosaba-local-stage');
         const retry = frame?.contentDocument?.querySelector('#ma-retry');
         if (retry && !retry.hidden) retry.click();
@@ -1509,5 +1570,5 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     if(dialog && !busy && active())void refresh();
   }
   function clearInstaller(installer) {if(desktop===installer)desktop=null;}
-  return {enter, open: refresh, available: () => Boolean(current()?.id), download, dispose, setInstaller, clearInstaller};
+  return {enter, open: refresh, openJournal:()=>check(true,true,true), available: () => Boolean(current()?.id), download, dispose, setInstaller, clearInstaller};
 }

@@ -544,7 +544,7 @@ export function validSpeaker(name,playerName,{legacy=false}={}) {
 // Walk outer blocks in order. An example inside a note can itself mention
 // <think> and a planner can quote its closing tag in a Markdown template.
 // Those examples must never become prose, director commands or rewards.
-const presetNotes=/<(?:(think|thinking|thought|reasoning|konatan_planning~?|planning|plan|cot)|(advice|tucao|UpdateVariable|Analysis|JSONPatch|StoryEvent|progress|Memory|details|disclaimer|ManosabaParallel))(?:\s[^>]*)?>/gi;
+const presetNotes=/<(?:(think|thinking|thought|reasoning|konatan_planning~?|planning|plan|cot)|(advice|tucao|UpdateVariable|Analysis|JSONPatch|StoryEvent|progress|Memory|details|disclaimer|ManosabaParallel|bbs_start|bbs_end|bbs_items|bbs_vars))(?:\s[^>]*)?>/gi;
 const mieNotes=/<(lore_search|acg_think|combat_driver|story_driver|story_scene_format|parallel_line_drive|parallel_line|locator|memory_log|wlog|status|special_status|affinity|npc_log|secure_log|selection|htmlcontent)(?:\s[^>]*)?\/?>/i;
 function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,requireComplete=false,onBlock}={}){
   const open=new RegExp(mie?presetNotes.source+'|'+mieNotes.source:presetNotes.source,'gi');
@@ -552,7 +552,7 @@ function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,req
   let visible='',start=0,match;
   while((match=open.exec(text))){
     visible+=text.slice(start,match.index);
-    if(match[3] && match[0].endsWith('/>')){start=open.lastIndex;continue;}
+    if((match[3] || /^bbs_/i.test(match[2])) && match[0].endsWith('/>')){start=open.lastIndex;continue;}
     const plan=match[1] || match[3],note=match[2];
     const nested=match[3]?'<'+match[3]+'(?:\\s[^>]*)?\\/?>|':'';
     const close=new RegExp((plan?code.source+'|':'')+nested+'</'+(plan || note)+'\\s*>','gi');
@@ -805,8 +805,7 @@ export function extractStoryProse(raw) {
 }
 function storyFromVisibleText(visible) {
   let text=visible
-    .replace(/<(bbs_start|bbs_end)(?:\s[^>]*)?>[^<]*<\/\1\s*>/gi, '')
-    .replace(/<\/?(?:bbs_start|bbs_end)(?:\s[^>]*)?>/gi, '')
+    .replace(/<\/?(?:bbs_start|bbs_end|bbs_items|bbs_vars)(?:\s[^>]*)?\/?>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<pic(?:\s[^>]*)?>[\s\S]*?<\/pic\s*>/gi, '')
     .replace(/<(?:StatusPlaceHolderImpl|pic)\b[^>]*\/?>/gi, '');

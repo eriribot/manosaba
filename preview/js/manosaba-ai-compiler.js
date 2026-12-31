@@ -1124,7 +1124,10 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       const claims=caseState && debateActive && courtAuthorized() && actor && !['Warden','Jailer'].includes(actor)
         ? terms.filter(term=>literal.includes(term)) : [];
       const side=debate && stage.shot.testimony && stage.shot.side;
-      emit(debate?'PrintDebateText':'PrintTextModified',{AuthorId:player?'':actor||name,Text:{parts:[{id,text:literal}]},
+      // Keep the submitted turn in the timeline for evidence, relationship
+      // quotes and old bookmarks. Only the reply gets actual dialogue stops.
+      if(player && options.userInput)lines.at(-1).userInput=true;
+      else emit(debate?'PrintDebateText':'PrintTextModified',{AuthorId:player?'':actor||name,Text:{parts:[{id,text:literal}]},
         ...(side && {ScenePosition:[side==='居左'?71:29,50],Roll:side==='居左'?4:-4,FloorSide:side}),
         ...(claims.length && {FloorClaim:claims[0],FloorClaims:claims,FloorTrial:trialCase})});
       if(showingClue)emit('DestroySpawnedExtended',{Path:'Clue'});
@@ -1170,6 +1173,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   const turn=statementTurn || caseOpening?.dinnerThenRest ? undefined : floor?.playerTurn;
   const cuts=legacy || sweep?[]:mieParallelCuts(main,playerName);
   const plan=floorDialogue({body,main,prose,turn,name:playerName,legacy,faceCues,numberRows:cuts.length>0,dailyDialogue,
+    writerDialogue:caseOpening?.writerDialogue===true || (!caseOpening && !legacyOpening && !legacy),
     mixedDialogue:caseOpening?.mixedDialogue===true});
   if(sweep){
     // The skip has a real previous page for rewind, but opens at the receipt.
@@ -1223,8 +1227,10 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   const rebuttal=!!(testimony && debateActive && courtAuthorized() && !stage.reenact);
   if(firstRound || continuing || rebuttal)plan.rows=testimonyRows(plan.rows,caseState,firstRound,rebuttal);
   const duplicateControls=caseState && redundantCaseControls(plan.rows);
-  const playerLine=text=>dialogue(playerName || '玩家',text,{},false,true);
-  if(plan.lead?.trim()) playerLine(plan.lead);
+  const playerLine=(text,userInput=false)=>dialogue(playerName || '玩家',text,{userInput},false,true);
+  // A sweep's local announcement, signed protagonist lines and actual
+  // testimony belong to the performance, even though they share the portrait.
+  if(plan.lead?.trim()) playerLine(plan.lead,!sweep);
   // A spoken inference is not an instruction or a case fact. Present the
   // selected object with its own words, without opening ChoiceEvidence twice.
   if(testimony){
@@ -1736,6 +1742,7 @@ export function caseOpeningForSave(save) {
     ...(save.relationshipHistoryVersion===1 && (baseline?.caseChapter || baseline?.firstChapterStart) &&
       {relationshipHistoryVersion:1}),
     ...(save.dinnerThenRest===true && {dinnerThenRest:true}),
+    ...(save.writerDialogue===true && {writerDialogue:true}),
     ...(save.dailyDialogue===true && {dailyDialogue:true}),
     ...(save.mixedDialogue===true && {mixedDialogue:true}),
     ...(save.handbookRevision===2 && {handbookRevision:2}),

@@ -17,11 +17,32 @@ export function bindHandheldViewport({composer, frame} = {}) {
   const events = new AbortController();
   const options = {signal:events.signal};
   let openHeight = 0, openWidth = 0, lastPortrait, markedDocuments = [], scheduled;
+  // A native portrait IME sits outside the rotated body. Keep a labelled
+  // return control on the physical keyboard edge, including nested dialogs.
+  let target=null;
+  const back=document.createElement('button');
+  back.type='button';
+  back.id='manosaba-restore-side';
+  back.textContent='切回横向键盘';
+  back.style.cssText='position:fixed;z-index:2147483646;right:8px;box-sizing:border-box;border:1px solid #dbad8a;border-radius:6px;padding:0 11px;height:36px;background:#6b3041;color:#fff1db;font:600 14px/1 system-ui,sans-serif;box-shadow:0 2px 10px #10070c80;touch-action:manipulation';
+  back.hidden=true;
+  root.append(back);
+  back.addEventListener('pointerdown',e=>e.preventDefault(),options);
+  back.addEventListener('click',()=>{
+    const field=target;
+    if(!field?.isConnected)return;
+    const EventClass=field.ownerDocument.defaultView.Event;
+    field.dispatchEvent(new EventClass('manosaba:side-keyboard',{cancelable:true}));
+    back.hidden=true;
+    target=null;
+    afterFocus();
+  },options);
 
   function clear() {
+    back.hidden=true;
+    target=null;
     root.removeAttribute('data-manosaba-sideways');
     root.removeAttribute('data-manosaba-editing');
-    root.removeAttribute('data-manosaba-portrait-input');
     for (const name of ['length','top','left','width']) root.style.removeProperty('--ma-window-'+name);
     markFrames([]);
   }
@@ -35,6 +56,7 @@ export function bindHandheldViewport({composer, frame} = {}) {
   function portraitDisplay() {
     if (direction?.type) return direction.type.startsWith('portrait');
     if (typeof window.orientation === 'number') return window.orientation % 180 === 0;
+    if (screen.width && screen.height) return screen.width < screen.height;
     return matchMedia('(orientation: portrait)').matches;
   }
   function resize() {
@@ -58,14 +80,19 @@ export function bindHandheldViewport({composer, frame} = {}) {
     const chat = composer && (active === composer ||
       (root.dataset.manosabaEditing === 'chat' && composer.parentElement?.contains(active)));
     const inGame = documents.length && field?.matches('input:not([type=file]),textarea,[contenteditable=true]');
-    if (!chat && !inGame) openHeight = height;
+    // IMEs sometimes blur before their resize animation finishes. Retain the
+    // unoccluded height when focus transfers between fields during that window.
+    if (!chat && !inGame && !root.hasAttribute('data-manosaba-editing')) openHeight = height;
     openHeight = Math.max(openHeight,height);
     const keyboard = (!visible || unzoomed) && (height < 145 || (openHeight-height > 90 && height < openHeight*.78));
     if (!keyboard) openWidth = width;
     const editing = keyboard && (chat || inGame);
     if (!editing && !portrait) { clear(); return; }
-    root.toggleAttribute('data-manosaba-sideways',portrait && !editing);
-    root.toggleAttribute('data-manosaba-portrait-input',portrait && !!editing);
+    root.toggleAttribute('data-manosaba-sideways',portrait);
+    target=editing&&field?.hasAttribute('data-ma-input-field')?field:null;
+    // In true landscape the labelled inline control is already beside the field.
+    back.hidden=!(portrait&&target&&target.getAttribute('inputmode')!=='none');
+    if(!back.hidden)back.style.top=Math.max(0,(unzoomed?visible.offsetTop:0)+height-42)+'px';
     if (editing) {
       root.dataset.manosabaEditing = chat ? 'chat' : 'stage';
       markFrames(documents,portrait ? 'portrait' : 'landscape');
@@ -90,5 +117,5 @@ export function bindHandheldViewport({composer, frame} = {}) {
   visible?.addEventListener('resize',resize,options);
   visible?.addEventListener('scroll',resize,options);
   resize();
-  return () => { events.abort(); cancelAnimationFrame(scheduled); clear(); };
+  return () => { events.abort(); cancelAnimationFrame(scheduled); clear(); back.remove(); };
 }

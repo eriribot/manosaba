@@ -23,6 +23,37 @@ export const openingPattern = new RegExp(
 export const isStoryOpening = text => typeof text === 'string' && text.includes(openingHeader);
 export const isQuestioningGreeting = text => isStoryOpening(text) && text.includes(questioningHeader);
 
+// /hide shares ST's system flag. Only the transcript and saved receipts may
+// read a hidden turn. Never change its flag or use it as a new outgoing turn.
+export const backlogWarning = '柏宝书因前楼未摘要拦截了本次生成。请打开柏宝书补摘，再只删除聊天末尾的柏宝书提示楼，回到舞台重试。';
+export function isBacklogNotice(m){
+  return !!m && !m.is_user && (m.extra?.bbs_internal_notice==='backlog' ||
+    // /sendas emits MESSAGE_RECEIVED before the extension marks the row.
+    (m.name==='柏宝书' && typeof m.mes==='string' && m.mes.includes('【柏宝书】本次生成已拦截')));
+}
+export function isHiddenStoryMessage(m){
+  return m?.is_system===true && !m.extra?.type && !m.extra?.tool_invocations &&
+    !m.extra?.bbs_internal_notice && !isBacklogNotice(m) &&
+    !!(m.extra?.bbs_hidden || m.extra?.manosabaReplyNode || m.is_user || m.name===cardName);
+}
+export function isStoryMessage(m){
+  return !!m && (m.is_system ? isHiddenStoryMessage(m) :
+    !m.extra?.bbs_internal_notice && !m.extra?.tool_invocations && !isBacklogNotice(m));
+}
+export function isCardOpening(m){
+  return isStoryMessage(m) && !m.is_user && (!m.is_system || m.name===cardName) &&
+    typeof m.mes==='string' && openingPattern.test(m.mes);
+}
+
+// Structured message parts can carry the same request marker as plain text.
+// Deliberately ignore URLs, attachments and the player's persistent chat.
+export function bookRequest(data){
+  const marked=part=>typeof part==='string' ? /\[BB[A-Z]_(?:REQ|WI):/i.test(part) :
+    Array.isArray(part) ? part.some(marked) :
+    !!part && typeof part==='object' && (marked(part.content) || marked(part.text) || marked(part.mes));
+  return marked(Array.isArray(data)?data:data?.chat) || marked(data?.messages);
+}
+
 // ST 1.19.1 assigns index before calling generate_interceptor. Swipe has
 // popped its target there; regenerate has already removed the old reply.
 // Derive this from the selected conversation, never a durable "sent" bit.
@@ -59,7 +90,7 @@ export function prepareWriterHistory(prompt,history,type='normal',scene,limit){
   const limits=new Map();
   for(const item of history || []){
     const child=item?.extra?.manosabaReplyNode, cut=child?.baseline?.courtReadLimit;
-    if(child?.confirmed && child.ai && !item.is_user && !item.is_system && cut?.nodeId && cut.nodeId===child.parentId)
+    if(child?.confirmed && child.ai && !item.is_user && isStoryMessage(item) && cut?.nodeId && cut.nodeId===child.parentId)
       limits.set(cut.nodeId,cut);
   }
   if(limit?.nodeId)limits.set(limit.nodeId,limit);

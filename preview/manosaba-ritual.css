@@ -113,7 +113,13 @@
 .ma-arrangement[data-manosaba-keypad] .ma-arrange-row {grid-template-columns:1fr;min-height:0;margin-bottom:5px;font-size:13px}
 .ma-arrangement[data-manosaba-keypad] .ma-arrange-row input {font-size:16px;min-height:28px}
 .ma-arrangement[data-manosaba-keypad] [data-ma-key-target] {outline:1px solid #e3a8ab}
-.ma-arrangement[data-manosaba-keypad] #manosaba-keypad {grid-area:1/2}
+.ma-arrangement[data-manosaba-keypad] {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--ma-keys-height)}
+.ma-arrangement[data-manosaba-keypad] #manosaba-keypad {grid-area:2/1}
+.ma-arrangement[data-ma-pad-layout="floating"] {grid-template-columns:minmax(0,1fr) var(--ma-float-width);grid-template-rows:1fr}
+.ma-arrangement[data-ma-pad-layout="floating"] #manosaba-keypad {grid-area:1/2}
+.ma-arrangement[data-ma-pad-layout="floating"][data-ma-dock="left"] {grid-template-columns:var(--ma-float-width) minmax(0,1fr)}
+.ma-arrangement[data-ma-pad-layout="floating"][data-ma-dock="left"] #manosaba-keypad {grid-area:1/1}
+.ma-arrangement[data-ma-pad-layout="floating"][data-ma-dock="left"] form {grid-area:1/2}
 .ma-director-models {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35em;align-items:center}
 .ma-director-models .ma-ink-button {white-space:nowrap}
 .ma-director-models select {grid-column:1/-1;min-width:0}

@@ -19,7 +19,7 @@
   .ma-card:is(.ma-expanded,.ma-docked) { display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh; border-radius: 0; }
   .ma-card:is(.ma-expanded,.ma-docked) .ma-stage-wrap { flex: 1; min-height: 0; display: flex; }
   .ma-card:is(.ma-expanded,.ma-docked) iframe { flex: 1; min-height: 0; aspect-ratio: auto; height: 100%; }
-  html:is([data-manosaba-stage-input],[data-manosaba-profile-keypad]) .ma-card .ma-controls {display:none}
+  html:is([data-manosaba-stage-input],[data-manosaba-profile-keypad],[data-manosaba-draft-keypad]) .ma-card .ma-controls {display:none}
   .ma-wait {
     box-sizing: border-box;
     position: absolute; inset: 0; z-index: 25;
@@ -221,6 +221,11 @@
   .ma-controls button:focus-visible {outline:2px solid #e2c3a1;outline-offset:-2px}
   .ma-controls button:disabled {opacity:.55;cursor:default}
   .ma-controls [hidden] { display: none; }
+  #ma-resources[data-unread] {position:relative}
+  #ma-resources[data-unread]::after {
+    content:"";position:absolute;right:5%;top:12%;width:8px;height:8px;border-radius:50%;
+    background:#ff5776;box-shadow:0 0 0 1px #ffdcab,0 0 7px #ef5078;pointer-events:none
+  }
   .ma-card[data-gallery] :is(#ma-history,#ma-take,#ma-retry-director) {display:none}
   #ma-retry-director {color:#ffe2a6}
   .ma-controls output {min-width:0;margin-inline-start:auto;overflow-wrap:anywhere;text-align:end;color:#c6b3a5;font-size:.9em}
@@ -241,15 +246,15 @@
     .ma-ledger-detail {padding:0 .55rem}
     .ma-ledger-heading,.ma-ledger-actions {padding:.35rem 0}
   }
-  @media (pointer:coarse) and (min-aspect-ratio:2/1) {
-    .ma-card:is(.ma-docked,.ma-expanded) {flex-direction:row}
-    .ma-card:is(.ma-docked,.ma-expanded) .ma-controls {
-      flex:0 0 clamp(100px,16%,132px);min-height:0;flex-flow:column nowrap;align-items:stretch;
-      justify-content:safe center;gap:4px;padding:6px 4px;overflow-y:auto;border-top:0;border-left:1px solid #60483b;
-    }
-    .ma-card:is(.ma-docked,.ma-expanded) .ma-controls button {flex:none;min-width:0;padding-inline:3px}
-    .ma-card:is(.ma-docked,.ma-expanded) .ma-controls output {flex:none;margin:0;padding:0;text-align:center}
+  .ma-card[data-ma-wide]:is(.ma-docked,.ma-expanded) {flex-direction:row}
+  .ma-card[data-ma-wide]:is(.ma-docked,.ma-expanded) .ma-controls {
+    flex:0 0 clamp(100px,16%,132px);min-height:0;flex-flow:column nowrap;align-items:stretch;
+    justify-content:safe center;gap:4px;padding:6px 4px;overflow-y:auto;border-top:0;border-left:1px solid #60483b;
   }
+  .ma-card[data-ma-wide]:is(.ma-docked,.ma-expanded) .ma-controls button {flex:none;min-width:0;padding-inline:3px}
+  .ma-card[data-ma-wide]:is(.ma-docked,.ma-expanded) .ma-controls output {flex:none;margin:0;padding:0;text-align:center}
+  .ma-card[data-ma-wide] .ma-stage-wrap {container-type:inline-size;align-items:center}
+  .ma-card[data-ma-wide] .ma-stage-wrap > #ma-stage {max-height:85cqw}
 </style>
 <section class="ma-card" aria-label="魔裁百破剧本舞台">
   <div class="ma-stage-wrap">
@@ -328,23 +333,34 @@
     <button id="ma-retry-director" type="button" title="只补本楼表情，成功后从第一句重播" hidden>重试副导演</button>
     <button id="ma-retry" type="button" hidden>重新连接</button>
     <button id="ma-resources" type="button" aria-haspopup="dialog" hidden>安装与资源</button>
-    <output id="ma-status" role="status" aria-live="polite">正在连接当前聊天的服务器存档…</output>
+    <output id="ma-status" role="status" aria-live="polite">正在读取当前聊天的存档…</output>
   </div>
 </section>
 <script>
 (() => {
+  const transport = window.frameElement?.msbStage;
+  if (!transport && window.parent.__TAURITAVERN__) {
+    document.querySelector('#ma-status').textContent='请启用酒馆助手和本卡脚本，打开「安装与资源」。';
+    return;
+  }
+  const request = transport?.request ?? fetch;
   const stage = document.querySelector('#ma-stage');
   const take = document.querySelector('#ma-take');
   const expand = document.querySelector('#ma-expand');
   const retry = document.querySelector('#ma-retry');
   const resources = document.querySelector('#ma-resources');
-  resources.onclick=async()=>{
+  resources.onclick=()=>showResources(false);
+  window.addEventListener('manosaba:journal',()=>showResources(true));
+  async function showResources(journal){
     // 资源面板在酒馆主窗口中。先收起遮住主窗口的全屏层，保留正在运行的舞台。
     if (closeHandheld) await closeHandheld();
     if (document.fullscreenElement) await document.exitFullscreen();
     closePopover?.();
-    if (window.getManosabaSession()) void window.parent.manosabaService?.open();
-  };
+    if (!window.getManosabaSession()) return;
+    const panel=window.parent.manosabaService;
+    if(journal && panel?.openJournal) void panel.openJournal();
+    else void panel?.open();
+  }
   const status = document.querySelector('#ma-status');
   const shell = document.querySelector('.ma-card');
   const waitOverlay = document.querySelector('#ma-wait');
@@ -381,7 +397,7 @@
   const removeCancel = ledger.querySelector('#ma-ledger-cancel-delete');
   const removeConfirm = ledger.querySelector('#ma-ledger-confirm-delete');
   const floorNotice = ledger.querySelector('output');
-  if (new URLSearchParams(location.search).get('dock')==='chat') shell.classList.add('ma-docked');
+  if (transport || new URLSearchParams(location.search).get('dock')==='chat') shell.classList.add('ma-docked');
   const channel = 'manosaba.stage.v1';
   let session = currentSession(true);
   try {
@@ -392,6 +408,13 @@
   let pending;
   let retryTimer, connection, retryDelay = 800, unanswered = 0, connected = false, suspended = false;
   let closePopover, closeHandheld, phoneStage = false;
+  // The keyboard can nearly halve our iframe's width. The physical device
+  // class doesn't change, so the action rail must not jump below the stage.
+  const wide=matchMedia('(pointer:coarse) and (min-aspect-ratio:2/1)');
+  const placeControls=()=>shell.toggleAttribute('data-ma-wide',phoneStage || wide.matches ||
+    window.frameElement?.hasAttribute('data-manosaba-phone'));
+  wide.addEventListener('change',placeControls);
+  placeControls();
   let picked, version, viewRaw=false, deleteTarget, editTarget, working=false, historyBusy=false;
   let waitState = { phase: 'idle', startedAt: 0, phaseStartedAt: 0, streamedChars: 0, dualApi: false, floorIndex: null, canCancel: false };
   let waitTickTimer = null, waitHideTimer = null, waitSettleTimer = null, waitMinimized = false;
@@ -497,6 +520,13 @@
       waitOverlay.dataset.minimized = 'false';
     }, 210);
   }
+  function stageUrl() {
+    return new URL(transport ? stage.dataset.msbUrl : stage.src);
+  }
+  function showStage(frame, url) {
+    if (transport) transport.show(frame, url);
+    else frame.src = url.href;
+  }
   // The old document acknowledges the restore request before the new one
   // has drawn anything. Only the requested node can finish the transition.
   function checkSettledFloor(previousDocument) {
@@ -516,10 +546,10 @@
     }
     // Navigation was interrupted. Reload just this frame once. The fresh
     // reader checks currentNode and resume again and never restores a branch.
-    const url=new URL(stage.src);
+    const url=stageUrl();
     url.searchParams.set('restoreNode',target);
     status.textContent='新楼已保存，正在重新打开本楼画面…';
-    stage.src=url.href;
+    showStage(stage,url);
   }
   function applyWaitState(next) {
     const phase = next?.phase || 'idle';
@@ -671,7 +701,7 @@
       finally{working=false;refreshHistory();}
       return;
     }
-    const url=new URL(stage.src);
+    const url=stageUrl();
     url.search=new URLSearchParams({play:'1',mode:'stage',embed:'tavern',...scope,historyNode:selected.id});
     if(segment)url.searchParams.set('sourceId',segment.from);
     resumeStage??=stage.contentWindow.pauseManosabaForReplay();
@@ -681,7 +711,7 @@
     frame.allow='autoplay';
     replayDialog.setAttribute('aria-label',['只读回放','第 '+picked.index+' 楼',segment?.label || selected.guide?.title].filter(Boolean).join(' · '));
     replayDialog.querySelector('output').textContent='';
-    frame.src=url.href;
+    showStage(frame,url);
     replayDialog.append(frame);
     replayDialog.showModal();
   }
@@ -990,7 +1020,7 @@
     clearTimeout(retryTimer);
     retry.hidden = true;
     if (!connected) take.hidden = expand.hidden = stage.hidden = true;
-    status.textContent = '正在连接当前聊天的服务器存档…';
+    status.textContent = '正在读取当前聊天的存档…';
     const scope = window.getManosabaSession();
     if (!scope) {
       retryConnection('正在等待酒馆打开「魔裁百破」的单人聊天…');
@@ -1000,7 +1030,7 @@
     const timeout = setTimeout(() => controller.abort(), 6500);
     try {
       const base = new URL('/api/plugins/manosaba/', window.parent.location.href);
-      const response = await fetch(new URL('status', base), { credentials:'same-origin', cache:'no-store', redirect:'manual', signal:controller.signal });
+      const response = await request(new URL('status', base), { credentials:'same-origin', cache:'no-store', redirect:'manual', signal:controller.signal });
       if (suspended) return;
       if (response.status === 401 || response.type === 'opaqueredirect') {
         retryConnection('酒馆要求登录。请用当前标签页登录，返回后会自动重连。',15000);
@@ -1013,6 +1043,7 @@
       // Luker 原生扩展不依赖酒馆助手的快捷按钮。资源就绪后也要能回到管理面板。
       const panel = window.parent.manosabaService;
       resources.hidden = typeof panel?.open !== 'function' || panel.available?.() === false;
+      panel?.refreshNotice?.();
       if (response.status === 404) {
         retryConnection('尚未连接舞台服务。自建酒馆可用卡内「下载服务扩展」或完整包安装，连接他人酒馆请联系服主。这里会继续重连。',5000);
         return;
@@ -1037,12 +1068,12 @@
       if (/^(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.test(restoreNode || '')) url.searchParams.set('restoreNode',restoreNode);
       stageOrigin = base.origin;
       connected = true;
-      status.textContent = '服务器存档已连接，正在打开正篇舞台…';
+      status.textContent = '存档已连接，正在打开正篇舞台…';
       stage.hidden = take.hidden = false;
       const hostWait = window.parent.manosabaWait?.state?.();
       if (hostWait && hostWait.phase && hostWait.phase !== 'idle') applyWaitState(hostWait);
       else applyWaitState({ phase: 'loading', startedAt: Date.now() });
-      stage.src = url.href;
+      showStage(stage,url);
     } catch (error) {
       if (!suspended) retryConnection('暂时连不上酒馆舞台'+(/^HTTP \d{3}$/.test(error.message)?'（'+error.message+'）':'')+'，正在自动重连…');
     } finally {
@@ -1128,7 +1159,12 @@
   }
 
   async function focusChat(box) {
-    if (closeHandheld) await closeHandheld();
+    const hostRoot=box.ownerDocument.documentElement;
+    const staysFull=hostRoot.hasAttribute('data-ma-immersive');
+    if (staysFull) {
+      hostRoot.setAttribute('data-ma-expose-draft','');
+      requestAnimationFrame(()=>hostRoot.removeAttribute('data-ma-expose-draft'));
+    } else if (closeHandheld) await closeHandheld();
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     if (closePopover) closePopover();
     if (window.getManosabaSession() && box.isConnected &&
@@ -1266,7 +1302,10 @@
     // Keep the entire card document (including its modal dialogs and keyboard)
     // in a landscape iframe. A fullscreen element itself cannot be CSS-rotated.
     const host = frame.ownerDocument;
-    const container = frame.parentElement;
+    const mounted=frame.id==='manosaba-local-stage' && frame.parentElement.id==='sheld';
+    // Native fullscreen must also contain the real composer. Keep the body
+    // available for the same CSS rotation as a non-fullscreen, locked phone.
+    const container = mounted ? host.documentElement : frame.parentElement;
     const orientation = host.defaultView.screen.orientation;
     const style = host.createElement('style');
     style.textContent = `
@@ -1283,11 +1322,9 @@
         contain:none!important;will-change:auto!important;overflow:visible!important;
       }
       [data-ma-full-ancestor] > :not([data-ma-full-ancestor],[data-ma-full-frame]) {visibility:hidden!important}
-      @media (orientation:portrait) {
-        iframe[data-ma-full-frame] {
-          left:100vw!important;width:100vh!important;width:100dvh!important;height:100vw!important;
-          transform-origin:0 0!important;transform:rotate(90deg)!important;
-        }
+      html[data-manosaba-sideways] iframe[data-ma-full-frame] {
+        left:100vw!important;width:var(--ma-window-length,100dvh)!important;height:100vw!important;
+        transform-origin:0 0!important;transform:rotate(90deg)!important;
       }`;
     const events = new AbortController();
     let native = false, popup = false, lockRequested = false;
@@ -1307,6 +1344,10 @@
       }
       for (const node of ancestors) node.removeAttribute('data-ma-full-ancestor');
       frame.removeAttribute('data-ma-full-frame');
+      if(mounted) {
+        container.removeAttribute('data-ma-immersive');
+        container.removeAttribute('data-ma-expose-draft');
+      }
       style.remove();
       closeHandheld = null;
       markExpanded(false);
@@ -1328,6 +1369,17 @@
     if (events.signal.aborted) {
       if (native) await host.exitFullscreen();
       return;
+    }
+    if(native && mounted) {
+      container.setAttribute('data-ma-immersive','');
+      style.textContent=`
+        html[data-ma-immersive] :is(#top-bar,#top-settings-holder,#sheldheader) {display:none!important}
+        html[data-ma-immersive]:not([data-manosaba-editing]) #sheld:has(> #chat[data-manosaba-stage]) {
+          inset:0!important;margin:0!important;width:100%!important;height:100%!important;max-height:none!important;
+        }
+        html[data-ma-immersive]:not([data-ma-expose-draft],[data-manosaba-keypad],[data-manosaba-editing])
+          #sheld > #form_sheld:not(:focus-within) {display:none!important}
+      `;
     }
     frame.setAttribute('data-ma-full-frame','');
     if (native) {
@@ -1358,7 +1410,7 @@
       if (!popup) {
         // Older mobile browsers can still fill the tab. Remove fixed-position
         // containing blocks in the host without moving or reloading this iframe.
-        for (let node = container; node; node = node.parentElement) {
+        for (let node = frame.parentElement; node; node = node.parentElement) {
           node.setAttribute('data-ma-full-ancestor','');
           ancestors.push(node);
         }
@@ -1401,8 +1453,8 @@
     if (!stageOrigin || !connected) return;
     let gallery;
     try {
-      const path = stage.contentWindow.location.pathname;
       if (stage.contentWindow.location.href === 'about:blank') return;
+      const path = transport ? stageUrl().pathname : stage.contentWindow.location.pathname;
       gallery = path.endsWith('/gallery.html');
       if (!gallery && !stage.contentDocument?.getElementById('stage')) throw new Error();
     } catch {
@@ -1410,6 +1462,7 @@
       return;
     }
     if (!gallery) phoneStage = stage.contentDocument.documentElement.hasAttribute('data-manosaba-phone');
+    placeControls();
     expand.hidden = false;
     shell.toggleAttribute('data-gallery',gallery);
     unanswered = 0;

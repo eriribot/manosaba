@@ -9,7 +9,7 @@ html[data-manosaba-sideways] #ma-handheld-stage{
   inset:var(--ma-window-top) auto auto 100%;width:var(--ma-window-length);height:100dvw;
   transform-origin:0 0;transform:rotate(90deg)
 }
-html[data-manosaba-editing="stage"] #ma-handheld-stage{
+html:not([data-manosaba-sideways])[data-manosaba-editing="stage"] #ma-handheld-stage{
   inset:var(--ma-window-top) auto auto var(--ma-window-left);width:var(--ma-window-width);height:var(--ma-window-length)
 }
 #stage{
@@ -117,6 +117,13 @@ body.ma-card-stage {overflow:hidden;background:transparent}
 #player-speech footer button:is(:hover,:focus-visible):enabled{background-image:url('/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png')}
 #player-speech footer button:disabled{cursor:default}
 html[data-manosaba-stage-input] #stage{width:100vw;height:100dvh;aspect-ratio:auto}
+/* Native IME above-keyboard space: keep speech textarea and actions on one screen. */
+html[data-manosaba-stage-input] #player-speech[open]:not([data-manosaba-keypad]) {
+  width:min(36rem,94vw);max-height:94dvh;padding:8px 12px;margin:auto;
+}
+html[data-manosaba-stage-input] #player-speech[open]:not([data-manosaba-keypad]) h2 {font-size:15px;margin:0 0 4px}
+html[data-manosaba-stage-input] #player-speech[open]:not([data-manosaba-keypad]) textarea {height:min(2.8em,24dvh);min-height:1.8em;padding:4px 7px}
+html[data-manosaba-stage-input] #player-speech[open]:not([data-manosaba-keypad]) footer {margin-top:4px}
 :where(html[data-manosaba-phone]) {
   body:has(#player-speech[open]) {
     --ma-writing-width:min(54vw,max(280px,46vw));--ma-writing-height:min(148px,45dvh);
@@ -127,8 +134,7 @@ html[data-manosaba-stage-input] #stage{width:100vw;height:100dvh;aspect-ratio:au
     align-self:center;margin-bottom:var(--ma-writing-height);
   }
   body:has(#player-speech[data-manosaba-keypad]) #stage {
-    justify-self:center;width:min(calc(100vw - var(--ma-writing-width)),177.77778dvh);
-    margin:0 var(--ma-writing-width) 0 0;
+    width:min(100vw,177.77778dvh);margin:0;align-self:center;
   }
   #player-speech[open] {
     position:fixed;inset:auto 0 0;display:grid;grid-template-columns:minmax(0,1fr);
@@ -137,8 +143,24 @@ html[data-manosaba-stage-input] #stage{width:100vw;height:100dvh;aspect-ratio:au
   }
   #player-speech[open]::backdrop {background:transparent}
   #player-speech[data-manosaba-keypad] {
-    inset:0 0 0 auto;width:var(--ma-writing-width);height:100dvh;
-    grid-template-rows:auto minmax(0,1fr);background:#261d22;border-left:1px solid #775e58;
+    inset:auto 0 0;width:100%;height:auto;
+    grid-template-rows:auto var(--ma-keys-height);background:#261d22;
+  }
+  #player-speech[data-ma-pad-layout="floating"] {
+    inset:auto 0 0 auto;width:min(376px,100%);border-radius:12px 12px 0 0;box-shadow:0 0 16px #1009128f;
+  }
+  #player-speech[data-ma-pad-layout="floating"][data-ma-dock="left"] {inset:auto auto 0 0}
+  #player-speech[data-ma-pad-layout="floating"] form {transform:translateX(var(--ma-pad-drag,0px))}
+  #player-speech[data-manosaba-keypad] form {width:min(100%,780px);margin:auto}
+  #player-speech[data-manosaba-keypad] h2 {font-size:13px}
+  #player-speech[data-manosaba-keypad] textarea {
+    height:38px;min-height:0;
+  }
+  #player-speech[data-manosaba-keypad]:not([data-ma-pad-layout="floating"]) textarea {
+    grid-row:1;grid-column:1;
+  }
+  #player-speech[data-manosaba-keypad]:not([data-ma-pad-layout="floating"]) h2 {
+    display:none;
   }
   #player-speech form {
     display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;
@@ -160,7 +182,7 @@ html[data-manosaba-stage-input] #stage{width:100vw;height:100dvh;aspect-ratio:au
   }
   #player-speech footer [type=submit] {background:#804251}
   #player-speech footer button:disabled {opacity:.45}
-  #player-speech #manosaba-keypad {grid-area:2/1;border:0;padding-bottom:3px}
+  #player-speech #manosaba-keypad {grid-area:2/1;border:0}
 }
 @media (max-height:150px) {
   html[data-manosaba-stage-input] #player-speech[open] {height:100dvh}

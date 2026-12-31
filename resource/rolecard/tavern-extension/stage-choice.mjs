@@ -1,3 +1,4 @@
+import {backlogWarning,isBacklogNotice,isStoryMessage} from './identity.mjs';
 import {overnightTurn} from './manosaba-ai-protocol.js';
 // The stage owns the set of legal moves. The host owns the chat, the pending
 // player message and the generation lock. A draft is never an action source.
@@ -16,7 +17,11 @@ const legalAction = text => typeof text==='string' && text.length<=1000 && (acti
 // while never reading <advice> from a preceding AI message. Downstream
 // action handlers still validate exact map/court drafts independently.
 export function playerActionText(message) {
-  if (message?.is_user!==true || message.is_system) return '';
+  if (message?.is_system) return '';
+  return historicalPlayerText(message);
+}
+export function historicalPlayerText(message) {
+  if (message?.is_user!==true || !isStoryMessage(message)) return '';
   const advice=message.extra?.izumi_advice;
   return advice?.version===1 && advice.replacementText && message.mes===advice.replacementText &&
     typeof advice.text==='string' && advice.text.trim() && advice.text.length<=16000
@@ -83,8 +88,9 @@ export function createStageChoice({
       if (!local && !isOnline()) return fail('请先连接酒馆的生成 API，再重新选择。');
       // sendMessageAsUser attaches the host's pending file even if the draft is empty.
       if (hasPendingFileAttachment()) return fail('酒馆有待发送的附件，请先处理附件再选择。');
+      if (isBacklogNotice(previous)) return fail(backlogWarning,false);
       const pending=previous?.is_user===true && !previous.is_system;
-      if (previous?.is_system || (pending && (previous.extra?.manosabaReplyNode ||
+      if (previous?.is_system || (previous && !isStoryMessage(previous)) || (pending && (previous.extra?.manosabaReplyNode ||
           previous.extra?.file || previous.extra?.files?.length || previous.extra?.media?.length ||
           previous.swipes?.length>1 || previous.swipe_info?.length>1))) {
         return fail('末楼含系统记录、附件或备选内容，已保留。请先检查楼层记录。',false);
@@ -128,7 +134,7 @@ export function createStageChoice({
         // discard a partial answer, a previous floor or a different chat.
         const tail=chat[index];
         if (inRoom() && chat.length===index+1 && chat[index-1]===player &&
-            tail && !tail.is_user && !tail.is_system && !tail.extra?.manosabaReplyNode && !tail.extra?.reasoning &&
+            isStoryMessage(tail) && !tail.is_user && !tail.is_system && !tail.extra?.manosabaReplyNode && !tail.extra?.reasoning &&
             typeof tail.mes==='string' && ['', '...'].includes(tail.mes.trim())) {
           await deleteLastMessage();
           if (inRoom()) await host.saveChat();
@@ -136,7 +142,8 @@ export function createStageChoice({
       }
       if (!inRoom() || chat[index-1]!==player) return fail(stale,false);
       const reply=chat[index];
-      if (!reply || reply.is_system || reply.is_user) return fail(retry);
+      if (isBacklogNotice(chat.at(-1))) return fail(backlogWarning,false);
+      if (!isStoryMessage(reply) || reply.is_system || reply.is_user) return fail(retry);
       completed={nodeId,caseBeat,reply};
       if (!reply.extra?.manosabaReplyNode?.confirmed) return fail('回复未确认，请在楼层记录中重试或重抽该楼。',false);
       return {ok:true};

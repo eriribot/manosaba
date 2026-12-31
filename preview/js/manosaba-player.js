@@ -1147,7 +1147,10 @@ async function start(path,mode,{saved,resume,nodeId,journey = false,lastPoint,ri
       session.aiBeat=-1;
       const startBeat=restoredDialogueBeat(floorSave,session.ai);
       session.readThrough=currentReplay?.through ?? startBeat;
-      if(startBeat || floorSave.aiDialogueVersion===1)resume=session.ai.lines[startBeat].id;
+      // A saved user page has no print command. Start at the floor opening
+      // so its scene cues still run and the first reply is a real page.
+      if((startBeat || floorSave.aiDialogueVersion===1) && !session.ai.lines[startBeat].userInput)
+        resume=session.ai.lines[startBeat].id;
     }
     const loadTrack = cached(async p => {
       if (p === meetingPath) return playerMeeting.track;
@@ -1330,7 +1333,7 @@ function openGallery() {
     const scope = window.parent.getManosabaSession();
     url.search = new URLSearchParams({embed:'tavern',avatar:scope.avatar,chatId:scope.chatId});
   }
-  entryWindow.location.assign(url);
+  (entryWindow === window ? location : entryWindow.location).assign(url);
 }
 ui.gallery.onclick = event => { event.preventDefault(); openGallery(); };
 async function exitGame() {

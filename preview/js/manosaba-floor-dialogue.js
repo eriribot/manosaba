@@ -100,7 +100,7 @@ export function spokenBeforeMovement(rows,literal){
   return first.text;
 }
 
-export function floorDialogue({body,main,prose,turn,name,legacy,faceCues,numberRows=false,dailyDialogue=false,mixedDialogue=false}) {
+export function floorDialogue({body,main,prose,turn,name,legacy,faceCues,numberRows=false,dailyDialogue=false,mixedDialogue=false,writerDialogue=false}) {
   const story=proseRows(prose,name,legacy);
   const script=scriptRows(body,name,legacy);
   if (legacy) return {lead:turn?.text,rows:script,fallback:story};
@@ -127,11 +127,14 @@ export function floorDialogue({body,main,prose,turn,name,legacy,faceCues,numberR
     return {rows:rows.filter(audible),fallback:story.filter(audible)};
   }
 
-  // Direct speech stays verbatim. Place an exact echo at its story position, or
-  // lead the reply with the submitted words if the writer started at the reaction.
+  // Only the user turn is hidden. restorePlayerRows has already checked the
+  // signed dialogue against the writer, including paraphrases and follow-ups.
   if (!rows.some(row=>row.kind==='speech')) rows=[...rows,...story];
-  const matches=new Map();
   const players=rows.filter(row=>row.player);
+  if(writerDialogue && players.length)return {rows,fallback:[]};
+  // Keep the original page layout for old replies. When the story starts
+  // with a reaction, the lead is a logical anchor, never a printed line.
+  const matches=new Map();
   if(dailyDialogue && mixedDialogue && literal===turn.text.trim()){
     const words=spokenBeforeMovement(transcript,literal);
     if(words && players[0]?.text===words){

@@ -6,7 +6,7 @@ import path from 'node:path';
 import {info, init as start, exit as stop} from './resource/rolecard/tavern-server/index.mjs';
 import {
   lock, release, hostKind, inspectMedia, inspectEdition, getEditions, getEdition,
-  activeEditionId, resolveLibrary, resolveVoicesRoot, resolveOverlay, inspectVoices,
+  activeEditionId, installedEdition, resolveLibrary, resolveVoicesRoot, resolveOverlay, inspectVoices,
   displayBaseLocation, storageSummary, pruneMedia, cleanOrphanTemps,
   locationPresets, validateAndSaveLocation,
 } from './service-media.mjs';
@@ -35,7 +35,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
   async function refreshOverlayAndVoices(editionId) {
     currentLib = await resolveLibrary();
     currentVoicesRoot = await resolveVoicesRoot(currentLib);
-    const ed = getEdition(editionId) || getEdition('720');
+    const ed = await installedEdition(editionId,currentLib) || getEdition('720');
     const ov = await resolveOverlay(ed.profile, {lib: currentLib});
     mediaContext = {
       mediaRoot: path.join(currentLib, ed.baseId),
@@ -91,7 +91,8 @@ export async function init(router, hostContext, {requireHost, installation, andr
 
   async function buildEditionsStatus() {
     const out = {};
-    for (const [id, ed] of Object.entries(getEditions())) {
+    for (const id of Object.keys(getEditions())) {
+      const ed=await installedEdition(id,currentLib);
       const st = await inspectEdition(id, {lib: currentLib});
       out[id] = {
         id,
@@ -103,7 +104,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
         ready: st.ready,
         local: !st.ready && await localAvailable(id),
         file: ed.parts.length === 1 ? ed.parts[0].name : `${lock.version}-${id} (${ed.parts.length} 卷)`,
-        location: displayBaseLocation(currentLib, id),
+        location: displayBaseLocation(currentLib, id, ed),
       };
     }
     return out;
@@ -114,7 +115,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
     const manager = isManager(req);
     if (req.query?.check === '1' && !transfer.busy()) await check();
     const job = transfer.state();
-    const edMeta = getEdition(currentEdition) || getEdition('720');
+    const edMeta = await installedEdition(currentEdition,currentLib) || getEdition('720');
     const editions = await buildEditionsStatus();
     const remoteResult = await fetchRemoteManifest({cachedOnly:req.query?.check !== '1'});
     const overlay = await resolveOverlay(edMeta.profile, {lib: currentLib});
@@ -138,7 +139,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
       ...report(),
       manager,
       busy: transfer.busy(),
-      location: manager ? displayBaseLocation(currentLib, currentEdition) : undefined,
+      location: manager ? displayBaseLocation(currentLib, currentEdition, edMeta) : undefined,
       libraryPath: manager ? currentLib : undefined,
       locationLockedByEnv: Boolean(process.env.MANOSABA_MEDIA_HOME),
       locationPresets: presets,
@@ -285,7 +286,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
   router.post('/media/check-updates', async (req, res) => {
     if (!loggedIn(req)) return res.sendStatus(401);
     const manager = isManager(req);
-    const edMeta = getEdition(currentEdition) || getEdition('720');
+    const edMeta = await installedEdition(currentEdition,currentLib) || getEdition('720');
     const url = manager && typeof req.body?.url === 'string' ? req.body.url.trim() : undefined;
     const remoteResult = await fetchRemoteManifest({force: true, url});
     const overlay = await resolveOverlay(edMeta.profile, {lib: currentLib});

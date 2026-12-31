@@ -1,3 +1,5 @@
+import {serviceHost} from './resource/rolecard/tavern-server/host.mjs';
+
 // 由构建器注入固定仓库信息。聊天、卡片数据及输入框不能指定要执行的代码来源。
 export function createGitInstall(win, git, windows) {
   const name='third-party/manosaba';
@@ -37,11 +39,12 @@ export function createGitInstall(win, git, windows) {
     return validate(await source.json());
   }
   async function status() {
+    if (serviceHost({browser:win})==='tt') fail('TT 请直接导入 1.04 或更新的共用角色卡，并启用酒馆助手及本卡脚本。');
     if (win.top!==win) return {kind:'remote'};
     const [version,me]=await Promise.all([request('/version'),request('/api/users/me')]);
     if(me?.admin!==true || typeof me.handle!=='string' || !me.handle) return {kind:'remote'};
     const who={handle:me.handle,version:version.pkgVersion};
-    if (version.lukerVersion || version.agent?.startsWith('Luker:')) {
+    if (serviceHost({version})==='luker') {
       const state=await request('/api/users/plugins/list',{});
       if(!state?.ok || !Array.isArray(state.plugins) || typeof state.enabled!=='boolean') {
         fail('请在 Luker 的管理员面板检查「后端 → 服务端插件」。');

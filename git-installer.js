@@ -1,12 +1,18 @@
 // 酒馆「安装扩展程序」手动安装后的入口。只在点击或安装完成时打开，不代替玩家授权。
+import {serviceHost} from './resource/rolecard/tavern-server/host.mjs';
 import {createServicePanel} from './resource/rolecard/tavern-extension/service-panel.mjs';
 import {createWindowsInstall} from './windows-install.mjs';
 import {createGitInstall} from './git-install.mjs';
 
-const git={"url":"https://github.com/eriribot/manosaba.git","branch":"main","version":"2.26.3","revision":15,"sha256":"300e20a07297b039fa1fd4570b20486f30add116895d9a814472151ca48cd5d1","planSha256":"07c34f6c9ee4d66bc944ece08a4c7855d53ce26335956f194df58371642c40e7"};
+const git={"url":"https://github.com/eriribot/manosaba.git","branch":"main","version":"2.26.3","revision":21,"sha256":"5825e18d0805201bd0a88d384ef6817c94d99a309304adcac0f2a9e637c78d3b","planSha256":"a8090631fb1856d9831c9b56220c6a0da63745f3d5dc49f7b9f9ae66ed9c56e3"};
 const item={id:'manosaba-git-installer',data:{version:git.version,sha256:git.sha256,git}};
 let panel;
 function open() {
+  if(serviceHost({browser:window})==='tt'){
+    if(window.manosabaService?.available?.())return window.manosabaService.open();
+    window.toastr?.info('请导入共用 PNG，启用酒馆助手和本卡脚本后打开聊天。TT 无需安装 Node 插件。','魔裁百破');
+    return;
+  }
   if(document.getElementById('manosaba-service-panel'))return;
   if(!panel) {
     const windows=createWindowsInstall(window,git.sha256,{git,standalone:true});

@@ -1,4 +1,4 @@
-import {isDeepStrictEqual} from 'node:util';
+import {byteLength,sameSnapshot} from './values.mjs';
 import {compileAiFloor,reachedCaseState,rememberGreetingPlayer,settleAiFloorDossier,projectBondGrowth} from '../../../preview/js/manosaba-ai-compiler.js';
 import {calendarCheckpoint,chosenActivity,recoverBookedOuting,narrativeStep,startCalendar} from '../../../preview/js/manosaba-calendar.js';
 import {storyClock,storyTimeVersion} from '../../../preview/js/manosaba-story-time.js';
@@ -62,14 +62,14 @@ export function validateNodes(db, room, set, remove) {
     if (!key.startsWith('node.')) continue;
     const nodeId = id(key.slice(5));
     if (value?.node?.id !== nodeId || value?.save?.nodeId !== nodeId ||
-      Buffer.byteLength(JSON.stringify(value.node)) > 16384) throw fail(422, 'Invalid recovery snapshot');
+      byteLength(JSON.stringify(value.node)) > 16384) throw fail(422, 'Invalid recovery snapshot');
     const existing = item(db, room, key);
-    if (existing && !isDeepStrictEqual(value, existing)) throw fail(422, 'A recovery node cannot be overwritten');
+    if (existing && !sameSnapshot(value, existing)) throw fail(422, 'A recovery node cannot be overwritten');
   }
   if (set.currentNode != null) {
     const key = 'node.' + id(set.currentNode.id);
     const source = set[key] ?? item(db, room, key);
-    if (!source || !isDeepStrictEqual(source.node, set.currentNode)) throw fail(422, 'Current node has no matching snapshot');
+    if (!source || !sameSnapshot(source.node, set.currentNode)) throw fail(422, 'Current node has no matching snapshot');
   }
 }
 
@@ -147,7 +147,7 @@ function verifyCalendar(db,room,node,beat,request,resume){
     throw fail(412,'The visible parent or beat changed');
   const base=snapshot(db,room,node);
   const reached=base?.aiFloor && reachedCaseState(base,beat);
-  if(!reached || expected!==undefined && !isDeepStrictEqual(expected,calendarCheckpoint(reached)))
+  if(!reached || expected!==undefined && !sameSnapshot(expected,calendarCheckpoint(reached)))
     throw fail(412,'The server and stage disagree on the reached calendar');
   if(request.investigationSkip!==undefined){
     const text=request.investigationSkip;
@@ -303,10 +303,10 @@ function carryRelationshipCredit(child,original,projected,beat){
   for(const [id,p] of Object.entries(after)){
     const raw=before[id],stored=people[id];
     if(!p.relationshipTransfer || !stored || !raw || stored.trust!==raw.trust ||
-       stored.affection!==raw.affection || !isDeepStrictEqual(stored.relationshipTransfer,raw.relationshipTransfer))continue;
+       stored.affection!==raw.affection || !sameSnapshot(stored.relationshipTransfer,raw.relationshipTransfer))continue;
     const next={...stored,trust:p.trust,affection:p.affection,affection_known:p.affection_known,
       relationshipTransfer:p.relationshipTransfer};
-    if(isDeepStrictEqual(stored.recent_changes,raw.recent_changes))next.recent_changes=p.recent_changes;
+    if(sameSnapshot(stored.recent_changes,raw.recent_changes))next.recent_changes=p.recent_changes;
     people[id]=next;
   }
   return {...child.aiDossier,prisoners:people};
@@ -328,7 +328,7 @@ function recoverRelationships(db,room,save){
     chain.push({save:cursor,through});
     if(parent?.kind!=='ai-reply' || !identifier.test(parent.id) || !Number.isSafeInteger(through) || through<0)break;
     const record=item(db,room,'node.'+parent.id);
-    if(record?.save?.nodeId!==parent.id || !isDeepStrictEqual(record.node,parent))break;
+    if(record?.save?.nodeId!==parent.id || !sameSnapshot(record.node,parent))break;
     cursor=record.save;
   }
   let original,projected;
@@ -411,7 +411,7 @@ function recoverStageFloor(db,room,saved){
 
 function snapshot(db, room, node) {
   const record = item(db, room, 'node.' + node.id);
-  if (!record || !isDeepStrictEqual(record.node, node)) throw fail(422, 'Recovery snapshot is unavailable');
+  if (!record || !sameSnapshot(record.node, node)) throw fail(422, 'Recovery snapshot is unavailable');
   return recoverAiFloor(db,room,record.save);
 }
 
@@ -461,7 +461,7 @@ function restore(db, room, {replyKey,expectedNodeId,slotRevision}) {
     const row = binding(db, room, replyKey);
     const meta = row && generationHead(db, room, row.request, JSON.parse(row.node));
     const forkBaseline = meta?.fork ? rootForkBaseline(db, room, meta.fork) : undefined;
-    if (forkBaseline !== undefined && !isDeepStrictEqual(save.aiFloor.baseline, forkBaseline)) {
+    if (forkBaseline !== undefined && !sameSnapshot(save.aiFloor.baseline, forkBaseline)) {
       save = {...save, aiFloor: {...save.aiFloor, baseline: forkBaseline}};
     }
   }
@@ -471,16 +471,16 @@ function restore(db, room, {replyKey,expectedNodeId,slotRevision}) {
 function floorContent(body,parentId) {
   const {text,play='',baseline} = body;
   if (typeof text!=='string' || !text.trim() || typeof play!=='string') throw fail(400,'Invalid floor text or direction');
-  if (Buffer.byteLength(text)>131072 || Buffer.byteLength(play)>131072) throw fail(413,'Floor content exceeds 128 KiB');
+  if (byteLength(text)>131072 || byteLength(play)>131072) throw fail(413,'Floor content exceeds 128 KiB');
   if (baseline !== undefined && (!baseline || typeof baseline!=='object' || Array.isArray(baseline) ||
-    Buffer.byteLength(JSON.stringify(baseline))>16*1024)) throw fail(400,'Invalid floor baseline');
+    byteLength(JSON.stringify(baseline))>16*1024)) throw fail(400,'Invalid floor baseline');
   return {text,play,parentNodeId:parentId,...(baseline === undefined ? {} : {baseline})};
 }
 
 function playerTurnData(turn) {
   if (!turn || typeof turn!=='object' || typeof turn.name!=='string' || !turn.name.trim() ||
       turn.name.length>256 || typeof turn.text!=='string' || !turn.text.trim()) throw fail(400,'Invalid player turn');
-  if (Buffer.byteLength(turn.text)>131072) throw fail(413,'Player text exceeds 128 KiB');
+  if (byteLength(turn.text)>131072) throw fail(413,'Player text exceeds 128 KiB');
   return {name:turn.name,text:turn.text};
 }
 
@@ -512,7 +512,7 @@ function commit(db, room, body) {
   const key = 'node.' + replyKey;
   const prior = item(db,room,key);
   if (prior) {
-    if (!previous || !isDeepStrictEqual(node,prior.node) || !isDeepStrictEqual(floor,prior.save?.aiFloor))
+    if (!previous || !sameSnapshot(node,prior.node) || !sameSnapshot(floor,prior.save?.aiFloor))
       throw fail(409,'Reply content changed; a new reply version is required');
     return {replyKey,node,active:head===node.id,...before};
   }
@@ -537,6 +537,9 @@ function commit(db, room, body) {
     ...(sweep?.mode==='skip' && {aiBeat:1,aiDialogueVersion:1}),
     // A new take inherits the opening, never the old take's status fallback.
     // Store this on the immutable reply, outside the shared swipe baseline.
+    // Preserve signed protagonist lines even if the writer paraphrased the
+    // submitted turn. Older bookmarks count only the lines retained then.
+    ...(floor.playerTurn && !floor.playerTurn.text.includes('【导演指令') && {writerDialogue:true}),
     ...(floor.baseline?.socialVersion===1 && {storyEventOnly:true,relationshipHistoryVersion:1}),
     ...(floor.baseline?.socialVersion===1 && floor.baseline.relationshipVersion===1 && {relationshipVersion:1}),
     ...(reached.progress?.story?.phase==='Adv08' && reached.dossier?.globals?.day===1 &&

@@ -6,6 +6,8 @@ import path from 'node:path';
 export async function installedRevision(root) {
   const hash = createHash('sha256').update(await realpath(root));
   for (const file of ['resource/rolecard/tavern-server/index.mjs','resource/rolecard/tavern-server/state.mjs',
+    'resource/rolecard/tavern-server/host.mjs','resource/rolecard/tavern-server/session.mjs',
+    'resource/rolecard/tavern-server/values.mjs',
     'resource/rolecard/tavern-server/nodes.mjs','resource/rolecard/tavern-server/director-api.mjs',
     'resource/rolecard/tavern-server/qwen-cues.mjs','preview/voice-server.mjs',
     'preview/js/manosaba-ai-vocabulary.js','preview/js/manosaba-ai-faces.js','preview/js/manosaba-ai-staging.js',
@@ -17,7 +19,7 @@ export async function installedRevision(root) {
     'preview/js/manosaba-run.js','preview/js/manosaba-performance.js','preview/js/manosaba-save-menu.js',
     'preview/js/manosaba-deduction.js','preview/js/manosaba-deduction-ui.js','preview/manosaba-deduction.css',
     'preview/js/manosaba-case-flow.js','preview/js/manosaba-case-routes.js','preview/js/manosaba-ritual-knowledge.js',
-    'preview/js/manosaba-viewport.js','preview/js/manosaba-keypad.js',
+    'preview/js/manosaba-viewport.js','preview/js/manosaba-choice-input.js','preview/js/manosaba-player-profile.js',
     'preview/js/manosaba-player.js','preview/js/manosaba-stage-context.js','preview/js/manosaba-player-bridge.js','preview/js/manosaba-menu.js','preview/js/manosaba-activity-map.js','preview/manosaba-activity-map.css',
     'preview/js/manosaba-investigation.js','preview/js/manosaba-investigation-data.js','preview/js/manosaba-investigation-scenes.js',
     'preview/js/manosaba-investigation-stop.js',

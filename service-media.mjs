@@ -82,8 +82,7 @@ export async function resolveVoicesRoot(lib) {
   return path.join(path.dirname(baseLib), 'voices');
 }
 
-export function displayBaseLocation(lib, editionId = '720') {
-  const ed = getEdition(editionId);
+export function displayBaseLocation(lib, editionId = '720', ed = getEdition(editionId)) {
   const sub = ed ? ed.baseId : folder;
   if (process.env.MANOSABA_MEDIA_HOME) return '服主指定的资源目录/' + sub;
   if (lib && path.resolve(lib) !== path.resolve(defaultLibrary)) return path.join(lib, sub);
@@ -211,6 +210,18 @@ export function getEdition(id = '720') {
   return Object.hasOwn(editions, id) ? editions[id] : null;
 }
 
+// Keep old libraries in place. Never join a new part to a previous archive.
+export function previousEdition(id) {
+  const all=lock.previousEditions;
+  return all && Object.hasOwn(all,id) ? all[id] : null;
+}
+export async function installedEdition(id,lib){
+  const current=getEdition(id),old=previousEdition(id);
+  if(!current||!old)return current;
+  if((await entry(path.join(lib,current.baseId,marker)))?.isFile())return current;
+  return (await entry(path.join(lib,old.baseId,marker)))?.isFile()?old:current;
+}
+
 // 运行时动态合并远端 release-manifest.json 下发的增量补丁（免重装 Node 服务）
 let runtimePatches = [];
 
@@ -226,6 +237,7 @@ function normalizePatchMeta(p) {
     ? p.profiles : ['720', 'full'];
   return {
     id: p.id,
+    ...(p.noticeAt && {noticeAt:p.noticeAt}),
     label: typeof p.label === 'string' && p.label.trim() ? p.label.trim() : p.id,
     name: p.name,
     bytes: p.bytes,
@@ -264,8 +276,13 @@ export function getPatches() {
   return Array.from(merged.values());
 }
 
-export function getLocalChangelog() {
-  return Array.isArray(lock.changelog) ? lock.changelog : [];
+// An explicit instant makes the release independent of the host's timezone.
+// Invalid dates stay closed. Legacy releases have no gate.
+export function announced(item,now=Date.now()){
+  return item?.noticeAt==null || Date.parse(item.noticeAt)<=now;
+}
+export function getLocalChangelog(now=Date.now()) {
+  return Array.isArray(lock.changelog) ? lock.changelog.filter(n=>announced(n,now)) : [];
 }
 
 export function getVoicesCatalog() {
@@ -276,7 +293,7 @@ export async function editionRoot(editionId = '720', lib) {
   const ed = getEdition(editionId);
   if (!ed) throw Error('未知的资源档位：' + editionId);
   const baseLib = lib || await resolveLibrary();
-  return path.join(baseLib, ed.baseId);
+  return path.join(baseLib, (await installedEdition(editionId,baseLib)).baseId);
 }
 
 export async function patchesRoot(lib) {
@@ -302,16 +319,16 @@ export async function activeEditionId(lib) {
   // 若玩家已装 full 则优先选用 full，否则默认 720
   for (const id of ['full', '720', ...Object.keys(editions)]) {
     if (!editions[id]) continue;
-    const mark = await entry(path.join(baseLib, editions[id].baseId, marker));
+    const mark = await entry(path.join(await editionRoot(id,baseLib), marker));
     if (mark?.isFile()) return id;
   }
   return '720';
 }
 
 export async function setActiveEdition(editionId, lib) {
-  const ed = getEdition(editionId);
-  if (!ed) throw Error('未知的资源档位：' + editionId);
   const baseLib = lib || await resolveLibrary();
+  const ed = await installedEdition(editionId,baseLib);
+  if (!ed) throw Error('未知的资源档位：' + editionId);
   await mkdir(baseLib, {recursive: true});
   const target = path.join(baseLib, activeMarker);
   const tmp = target + '.tmp';
@@ -354,7 +371,7 @@ export function decodeInventory(raw) {
   }
   // 2. 支持多档位合并清单及单卷子清单
   const editions = getEditions();
-  for (const [edId, ed] of Object.entries(editions)) {
+  for (const [edId, ed] of [...Object.entries(editions),...Object.entries(lock.previousEditions||{})]) {
     if (ed.indexSha256 === sha) {
       const data = JSON.parse(raw);
       if (data.version !== lock.version || data.format !== 'manosaba-media/2' || data.profile !== ed.profile) {
@@ -406,9 +423,9 @@ export async function fileState(name, baseRoot = root) {
 }
 
 export async function inspectEdition(editionId, {verify = false, lib} = {}) {
-  const ed = getEdition(editionId);
-  if (!ed) return {ready: false, code: 'unknown_edition', edition: editionId};
   const baseLib = lib || await resolveLibrary();
+  const ed = await installedEdition(editionId,baseLib);
+  if (!ed) return {ready: false, code: 'unknown_edition', edition: editionId};
   const edRoot = path.join(baseLib, ed.baseId);
   const markPath = path.join(edRoot, marker);
   const statInfo = await entry(markPath);
@@ -416,6 +433,8 @@ export async function inspectEdition(editionId, {verify = false, lib} = {}) {
   let decoded;
   try { decoded = decodeInventory(await readFile(markPath)); }
   catch (err) { return {ready: false, code: 'invalid_media', edition: editionId, message: err.message, root: edRoot}; }
+  if(decoded.edition?.baseId!==ed.baseId||decoded.files.size!==ed.count)
+    return {ready:false,code:'invalid_media',edition:editionId,root:edRoot,message:'资源目录和索引版本不一致。'};
   const items = Array.from(decoded.files.entries());
   for (let i = 0; i < items.length; i += 16) {
     const ok = await Promise.all(items.slice(i, i + 16).map(async ([name, sha]) => {
@@ -435,12 +454,34 @@ export async function inspectMedia({verify = false, edition, lib} = {}) {
   return inspectEdition(target, {verify, lib: baseLib});
 }
 
+// A clean 1.04 install already contains exactly these four files. Match both
+// the archive inventory and the patch digest so an updated patch still wins.
+async function includedPatch(p,activeProfile,lib,verify){
+  if(p.id!==lock.inputModule?.patchId || !lock.patches.some(x=>x.id===p.id && x.sha256===p.sha256))return false;
+  const edition=getEdition(activeProfile);
+  if(!edition)return false;
+  const root=path.join(lib,edition.baseId);
+  const mark=path.join(root,marker);
+  if(!(await entry(mark))?.isFile())return false;
+  try{
+    const index=decodeInventory(await readFile(mark));
+    if(index.edition?.baseId!==edition.baseId)return false;
+    for(const [name,sha] of Object.entries(lock.inputModule.files)){
+      if(index.files.get(name)!==sha)return false;
+      const f=await fileState(name,root);
+      if(!f || (verify && await fileDigest(f)!==sha))return false;
+    }
+    return true;
+  }catch{return false;}
+}
+
 export async function inspectPatches(activeProfile = '720', {lib, verify = false} = {}) {
   const baseLib = lib || await resolveLibrary();
   const pRoot = path.join(baseLib, 'patches');
   const results = [];
   for (const p of getPatches()) {
     if (Array.isArray(p.profiles) && !p.profiles.includes(activeProfile)) continue;
+    if (!announced(p) || await includedPatch(p,activeProfile,baseLib,verify)) continue;
     const dir = path.join(pRoot, p.id);
     const mark = path.join(dir, patchMarker);
     if (!(await entry(mark))?.isFile()) {
@@ -550,7 +591,7 @@ function pathsOverlap(a, b) {
 export async function storageSummary({lib, activeEdition, includeActive = false} = {}) {
   const baseLib = lib || await resolveLibrary();
   const activeId = activeEdition || await activeEditionId(baseLib);
-  const activeEd = getEdition(activeId);
+  const activeEd = await installedEdition(activeId,baseLib);
   const activeBaseId = activeEd?.baseId;
   const vRoot = await resolveVoicesRoot(baseLib);
   const freeBytes = await diskFreeBytes(baseLib);

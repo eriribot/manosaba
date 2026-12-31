@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {
-  entry, fileDigest, mediaMember, downloadsDir, optionalDownloadError, resolveLibrary, lock,
+  announced, entry, fileDigest, mediaMember, downloadsDir, optionalDownloadError, resolveLibrary, lock,
 } from './service-media.mjs';
 import {downloadFile, resolveDownloadSource, resolvePartUrl} from './service-transfer.mjs';
 
@@ -222,6 +222,7 @@ function localManifestPath() {
 }
 
 export async function resolveServiceMeta(remote, manifestFile = localManifestPath()) {
+  if (!announced(remote)) return null;
   if (remote?.components?.service) return remote.components.service;
   const raw = await readFile(manifestFile, 'utf8').catch(err => {
     if (err.code === 'ENOENT') return null;
@@ -231,7 +232,7 @@ export async function resolveServiceMeta(remote, manifestFile = localManifestPat
   let data;
   try { data = JSON.parse(raw); } catch { return null; }
   const meta = data?.components?.service;
-  if (data?.schema !== 'manosaba-release/1' || !meta || meta.version !== data.version ||
+  if (!announced(data) || data?.schema !== 'manosaba-release/1' || !meta || meta.version !== data.version ||
       meta.revision !== data.revision || meta.name !== 'manosaba-node-v' + data.version + '.zip' ||
       !mediaMember(meta.name) || !Number.isSafeInteger(meta.bytes) || meta.bytes < 1 ||
       !/^[0-9a-f]{64}$/.test(meta.sha256)) return null;

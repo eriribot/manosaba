@@ -2,6 +2,7 @@
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {serviceHost} from './resource/rolecard/tavern-server/host.mjs';
 export {info} from './resource/rolecard/tavern-server/index.mjs';
 
 let runtime;
@@ -10,7 +11,7 @@ export async function init(router, hostContext) {
   const requireHost = createRequire(path.resolve('package.json'));
   const legacy = path.basename(fileURLToPath(import.meta.url)) === 'service-entry.mjs';
   let options = {installation: 'node', requireHost};
-  if (legacy || hostContext?.host?.name === 'luker') {
+  if (serviceHost({context:hostContext, legacy}) === 'luker') {
     const {prepareLuker} = await import('./service-luker.mjs');
     const luker = await prepareLuker(router, hostContext, legacy);
     if (luker) {

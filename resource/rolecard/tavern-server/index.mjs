@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {createVoiceServer,voiceRuntimeVersion} from '../../../preview/voice-server.mjs';
 import {installedRevision} from './revision.mjs';
 import {createStore, inside, reject, requestDirectories} from './state.mjs';
-import {nodeOperations} from './nodes.mjs';
+import {sessionRoutes, stageStatus, validateRequest} from './session.mjs';
 import {directorConfig,saveDirectorConfig,listDirectorModels,testDirector,runDirector} from './director-api.mjs';
 
 export const info = {id:'manosaba', name:'魔裁百破', description:'在当前酒馆提供魔裁舞台与聊天独立存档。'};
@@ -81,6 +81,8 @@ function assetPath(parts) {
     return ['preview', rest];
   }
   if (!rest && (catalogs.has(first) || first === 'gallery.html' || first === 'gallery-data.json')) return ['resource', first];
+  if (first === 'Keyboard' && ['base.dict.yaml.gz','ext.dict.yaml.gz','msb_game.txt','RIME-ICE-LICENSE.txt'].includes(rest))
+    return ['resource/Keyboard',rest];
   if (first === 'Custom' && /^Characters\/[a-z]+\/YandereCover\.png$/.test(rest)) return ['resource/Custom', rest];
   if (assetRoots.has(first) && (media.test(rest) ||
     (indexedAssets.has(first) && rest.endsWith('.json')) ||
@@ -172,22 +174,19 @@ export async function init(router, {servePortrait, resolveImage, mediaRoot, gall
       res.set('Cache-Control','no-store').json({ok:true,updates:await journal({preview:canPreviewJournal(req),check:true})});
     }));
   }
-  router.get('/status', wrap((_req, res) => res.set({'Cache-Control':'no-store','X-Manosaba-Voice-Version':voiceRuntimeVersion,'X-Manosaba-Revision':revision}).json({version:1,storage:'chat',nodes:1,aiFloors:1})));
+  router.get('/status', wrap((_req, res) => res.set({'Cache-Control':'no-store','X-Manosaba-Voice-Version':voiceRuntimeVersion,'X-Manosaba-Revision':revision}).json(stageStatus)));
   function post(route, handler) {
     router.post(route, wrap(async (req, res) => {
-      if (!req.is('application/json') || !req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
-        throw reject(400, 'Expected JSON object');
-      }
-      if (Number(req.get('content-length')) > 17 * 1024 * 1024) throw reject(413, 'Save payload too large');
+      if (!req.is('application/json')) throw reject(400, 'Expected JSON object');
+      validateRequest(req.body, Number(req.get('content-length')));
       const controller=new AbortController();
       res.once('close',()=>controller.abort());
       res.set('Cache-Control','no-store').json(await handler(requestDirectories(req,hostContext), req.body,controller.signal));
     }));
   }
-  for (const operation of ['read','write']) post('/state/' + operation, store[operation]);
+  for (const [route, operation] of sessionRoutes(store)) post('/' + route, operation.run);
   for (const [route,handler] of Object.entries({config:directorConfig,save:saveDirectorConfig,models:listDirectorModels,test:testDirector,arrange:runDirector}))
     post('/director/'+route,handler);
-  for (const operation of Object.keys(nodeOperations)) post('/nodes/' + operation, (directories,body) => store.nodes(operation,directories,body));
   router.use('/resource', wrap(async (req, res) => {
     if (!['GET','HEAD'].includes(req.method)) { res.set('Allow','GET, HEAD').sendStatus(405); return; }
     const parts = splitResource(req.path);
@@ -200,6 +199,8 @@ export async function init(router, {servePortrait, resolveImage, mediaRoot, gall
     }
     await syncContext();
     if (currentTombstones.has(resource)) { res.sendStatus(404); return; }
+    // Compatibility for previously installed clients. The current UI uses
+    // the system IME or Rime. The legacy file remains in the original media.
     const code = directory === 'preview' && !file.startsWith('assets/') && file !== 'js/manosaba-pinyin.json';
     // 增量补丁 Overlay 优先于基础包 .msbp 和基础包散图
     let overlayFull = null;
@@ -218,8 +219,9 @@ export async function init(router, {servePortrait, resolveImage, mediaRoot, gall
       res.set('Cache-Control','no-cache').type('html').send(gallery);
       return;
     }
-    const bundled = journalImages.has(resource);
-    const full = overlayFull || await resourceFile(code || bundled ? root : currentAssets, directory, bundled ? file+'.webp' : file, resolveImage);
+    const webp = journalImages.has(resource);
+    const bundled = webp || resource==='/resource/CharacterPreviews/newyear-2027.jpg';
+    const full = overlayFull || await resourceFile(code || bundled ? root : currentAssets, directory, webp ? file+'.webp' : file, resolveImage);
     const ext = path.extname(file).toLowerCase();
     if (['.html','.css','.js','.json','.txt','.nani'].includes(ext)) {
       const isDataFile = (ext === '.json' || ext === '.txt' || ext === '.nani') && directory !== 'preview';

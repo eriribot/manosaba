@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   library as defaultLibrary, root as defaultRoot, lock, release, marker, entry, fileState, fileDigest,
   inspectMedia, inspectEdition, decodeInventory, decodePatchInventory, downloadsFile, downloadsDir,
-  resolveLibrary, resolveVoicesRoot, getEdition, getPatches, getVoicesCatalog, setActiveEdition,
+  resolveLibrary, resolveVoicesRoot, getEdition, previousEdition, inspectPatches, announced, getVoicesCatalog, setActiveEdition,
   patchMarker, diskFreeBytes, cleanOrphanTemps, readMediaConfig, mergeRemotePatches, getLocalChangelog,
 } from './service-media.mjs';
 
@@ -17,7 +17,7 @@ async function openPack(file, requireHost, expectedMeta) {
   if (!candidate) {
     candidate = stat?.isFile() && lock.packages.find(p => p.bytes === stat.size);
     if (!candidate) {
-      for (const ed of Object.values(lock.editions || {})) {
+      for (const ed of [...Object.values(lock.editions||{}),...Object.values(lock.previousEditions||{})]) {
         const hit = ed.parts.find(p => p.bytes === stat?.size);
         if (hit) { candidate = hit; break; }
       }
@@ -133,17 +133,22 @@ export async function installMedia(file, requireHost, apply = true, progress = (
   }
 }
 
+async function hasVolumes(ed) {
+  if(!ed)return false;
+  for(const part of ed.parts) {
+    const s=await entry(path.join(downloadsDir,part.name)).catch(()=>null);
+    if(!s?.isFile()||s.size!==part.bytes)return false;
+  }
+  return true;
+}
+
 export async function localAvailable(editionId) {
   const ed = editionId ? getEdition(editionId) : null;
   if (!ed) {
     const stat = await entry(downloadsFile).catch(() => null);
     return Boolean(stat?.isFile());
   }
-  for (const part of ed.parts) {
-    const st = await entry(path.join(downloadsDir, part.name)).catch(() => null);
-    if (!st?.isFile()) return false;
-  }
-  return true;
+  return await hasVolumes(ed)||await hasVolumes(previousEdition(editionId));
 }
 
 const disabledTokens = new Set(['none', 'off', 'disabled', 'false']);
@@ -239,6 +244,9 @@ export function releaseRequestUrl(source,key,value) {
 
 export async function fetchRemoteManifest({force = false, url, cachedOnly = false} = {}) {
   const now = Date.now();
+  const gate = Date.parse(lock.changelog?.[0]?.noticeAt);
+  if (manifestCache && (now < manifestCache.fetchedAt || (manifestCache.fetchedAt < gate && now >= gate) ||
+      now >= manifestCache.result.retryAt)) manifestCache = null;
   if (!force && !url && manifestCache && now - manifestCache.fetchedAt < manifestTtlMs) {
     return manifestCache.result;
   }
@@ -267,6 +275,11 @@ export async function fetchRemoteManifest({force = false, url, cachedOnly = fals
       if (!url) manifestCache = {fetchedAt: now, result};
       return result;
     }
+    if (!announced(data,now)) {
+      const result={reachable:true,reason:'scheduled',manifest:null,checkedAt,retryAt:Date.parse(data.noticeAt)};
+      if(!url)manifestCache={fetchedAt:now,result};
+      return result;
+    }
     const comparison=compareSemver(data.version,lock.version);
     if (comparison<0 || (comparison===0 && Number(data.revision||0)<Number(lock.revision||0))) {
       if (!url) manifestCache=null;
@@ -283,19 +296,22 @@ export async function fetchRemoteManifest({force = false, url, cachedOnly = fals
   }
 }
 
-export function buildUpdatesPayload(remoteResult) {
-  const localChangelog = getLocalChangelog();
-  const manifest = remoteResult?.manifest || null;
+export function buildUpdatesPayload(remoteResult, now=Date.now()) {
+  const localChangelog = getLocalChangelog(now);
+  const manifest = announced(remoteResult?.manifest,now) ? remoteResult?.manifest || null : null;
+  const nextNotice = Math.min(...(lock.changelog || []).map(n=>Date.parse(n.noticeAt)).filter(t=>t>now),
+    ...[remoteResult?.retryAt,Date.parse(remoteResult?.manifest?.noticeAt)].filter(t=>t>now));
   const latestVersion = manifest?.version || lock.version;
   const latestRevision = Number(manifest?.revision || lock.revision || 0);
   const cmp = compareSemver(latestVersion, lock.version);
   const hasUpdate = cmp > 0 || (cmp === 0 && latestRevision > Number(lock.revision || 0));
   // 旧发布源的工程日志不能盖掉本机的玩家版号。
   const remoteNotes = Array.isArray(manifest?.changelog)
-    ? manifest.changelog.filter(v=>typeof v?.version==='string' && /^[1-9]\d*\.\d{2}$/.test(v.version)) : [];
+    ? manifest.changelog.filter(v=>announced(v,now) && typeof v?.version==='string' && /^[1-9]\d*\.\d{2}$/.test(v.version)) : [];
   const current = cmp===0 && latestRevision===Number(lock.revision || 0);
   const changelog = (hasUpdate || current) && remoteNotes.length ? remoteNotes : localChangelog;
   return {
+    ...(Number.isFinite(nextNotice) && {nextNoticeAt:new Date(nextNotice).toISOString()}),
     currentVersion: lock.version,
     currentRevision: Number(lock.revision || 0),
     latestVersion,
@@ -387,13 +403,33 @@ async function checkDiskBudget(dir, requiredBytes, label) {
   }
 }
 
+export function advertisedEdition(id,manifest){
+  const current=getEdition(id),previous=previousEdition(id);
+  if(!current || !previous)return current;
+  const advertised=manifest?.components?.media?.[id==='720'?'baseId720':'baseIdFull'];
+  if(advertised===previous.baseId || (lock.cloudUsesPrevious && advertised!==current.baseId))return previous;
+  return current;
+}
+
 export function transfers(requireHost, activate) {
   let current = null, last = null;
   const progress = value => { last = value; };
   const abort = () => { if (last?.phase === 'transfer') current?.abort(); };
 
   async function installEditionParts(editionId, kind, sourceUrl, inputStream, signal, lib) {
-    const ed = getEdition(editionId);
+    let ed = getEdition(editionId);
+    const old=previousEdition(editionId);
+    if(ed&&old&&kind==='local'&&!await hasVolumes(ed)&&await hasVolumes(old))ed=old;
+    if(ed&&old&&kind==='download'){
+      const source=await resolveDownloadSource(sourceUrl);
+      if(source.mode==='default'){
+        // During a release, existing players can already get the program and
+        // dictionary while the new full archives are still being verified.
+        // Accept only either of the two inventories pinned in this program.
+        const remote=await fetchRemoteManifest();
+        ed=advertisedEdition(editionId,remote?.manifest);
+      }
+    }
     if (!ed) throw Error('未知的资源档位：' + editionId);
     const destRoot = path.join(lib, ed.baseId);
     await mkdir(lib, {recursive: true});
@@ -482,14 +518,13 @@ export function transfers(requireHost, activate) {
   }
 
   async function installPatches(kind, sourceUrl, activeProfile, signal, lib) {
-    const patches = getPatches().filter(p => !Array.isArray(p.profiles) || p.profiles.includes(activeProfile));
+    const patches = (await inspectPatches(activeProfile,{lib,verify:true})).filter(p=>!p.ready);
     if (!patches.length) return;
     const pRoot = path.join(lib, 'patches');
     await mkdir(pRoot, {recursive: true});
     for (let i = 0; i < patches.length; i++) {
       const p = patches[i];
       const destDir = path.join(pRoot, p.id);
-      if ((await entry(path.join(destDir, patchMarker)))?.isFile()) continue;
       const extra = {target: 'patches', partIndex: i + 1, partTotal: patches.length, file: p.name};
       let zipPath, removeAfter = false;
       try {

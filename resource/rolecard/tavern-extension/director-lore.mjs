@@ -682,6 +682,36 @@ function inputCapacity(context){
   return chat ? Number(chat.openai_max_context)-Number(chat.openai_max_tokens||0) : Number(context.maxContext);
 }
 
+// ST sends only four lore arrays at ENTRIES_LOADED, then clones each row.
+// Correlate optional pages by the exact compiled row, not scan order. The
+// writer owns these maps for one turn, even when a preset scans in parallel.
+function pageKey(row){
+  return JSON.stringify([row.uid,row.comment,row.content]);
+}
+export function recordLoreScan(writer,groups,pages,notes){
+  for(const note of notes || []){
+    const key=JSON.stringify([note.heading,note.line]);
+    const known=writer.notes ??= new Map();
+    if(!known.has(key))known.set(key,note);
+  }
+  if(!pages?.size)return;
+  const known=writer.optionalPages ??= new Map();
+  for(const rows of Object.values(groups).filter(Array.isArray))for(const row of rows){
+    if(row?.world!==bookName || !pages.has(row.uid))continue;
+    const key=pageKey(row);
+    if(!known.has(key))known.set(key,pages.get(row.uid));
+  }
+}
+export function scanPlan(writer,scan){
+  if(!writer.optionalPages?.size || !scan?.activated?.entries?.size)return;
+  const pages=new Map();
+  for(const row of scan.activated.entries.values()){
+    if(row?.world!==bookName)continue;
+    const page=writer.optionalPages.get(pageKey(row));
+    if(page)pages.set(row.uid,page);
+  }
+  return pages;
+}
 export async function fitWriterLore(context,scan,writer){
   const entries=scan?.activated?.entries,plan=writer?.optionalPages;
   const capacity=inputCapacity(context);

@@ -5,10 +5,16 @@ import { pathToFileURL } from 'node:url';
 
 const readFiles = async (manifest, html, notes) => ({
   'release-notes.mjs': 'export default ' + notes + ';\n',
+  'host.mjs': await readFile(new URL('./tavern-server/host.mjs', import.meta.url), 'utf8'),
+  'release-notice.mjs': await readFile(new URL('./tavern-extension/release-notice.mjs', import.meta.url), 'utf8'),
   'service-panel.mjs': await readFile(new URL('./tavern-extension/service-panel.mjs', import.meta.url), 'utf8'),
   'stage.css': await readFile(new URL('./tavern-extension/stage.css', import.meta.url), 'utf8'),
   'index.js': await readFile(new URL('./tavern-extension/index.js', import.meta.url), 'utf8'),
   'manosaba-viewport.js': await readFile(new URL('../../preview/js/manosaba-viewport.js', import.meta.url), 'utf8'),
+  'manosaba-input.js': await readFile(new URL('../../preview/js/manosaba-input.js', import.meta.url), 'utf8'),
+  'manosaba-lexicon.js': await readFile(new URL('../../preview/js/manosaba-lexicon.js', import.meta.url), 'utf8'),
+  'manosaba-rime.js': await readFile(new URL('../../preview/js/manosaba-rime.js', import.meta.url), 'utf8'),
+  'manosaba-keypad-layout.js': await readFile(new URL('../../preview/js/manosaba-keypad-layout.js', import.meta.url), 'utf8'),
   'manosaba-keypad.js': await readFile(new URL('../../preview/js/manosaba-keypad.js', import.meta.url), 'utf8'),
   'manosaba-keypad.css': await readFile(new URL('../../preview/manosaba-keypad.css', import.meta.url), 'utf8'),
   'baipo-variables.mjs': await readFile(new URL('./tavern-extension/baipo-variables.mjs', import.meta.url), 'utf8'),

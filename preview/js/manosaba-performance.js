@@ -505,7 +505,10 @@ export class ScenePerformance {
   }
   async movie(name,opening){
     if(this.seeking||(!opening&&this.instant))return;
-    const video=document.createElement('video');video.src='/resource/Movies/'+encodeURIComponent(name)+'.mp4';video.playsInline=true;
+    const video=document.createElement('video');
+    const source='/resource/Movies/'+encodeURIComponent(name)+'.mp4';
+    video.src=window.frameElement?.msbStage?.movie?.(source) ?? source;
+    video.playsInline=true;
     const level=opening ? this.audio.volume.master*this.audio.volume.bgm : 1;
     if(opening){
       video.dataset.opening=String(opening);
