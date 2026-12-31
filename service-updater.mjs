@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {
-  entry, fileDigest, mediaMember, downloadsDir, resolveLibrary, lock,
+  entry, fileDigest, mediaMember, downloadsDir, optionalDownloadError, resolveLibrary, lock,
 } from './service-media.mjs';
 import {downloadFile, resolveDownloadSource, resolvePartUrl} from './service-transfer.mjs';
 
@@ -245,9 +245,11 @@ async function fetchAssetFile(meta, sourceUrl, label, progress) {
   let mismatched = false;
   for (const dir of dirs) {
     const localCandidate = path.join(dir, meta.name);
-    const localStat = await entry(localCandidate);
+    const localStat = dir===downloadsDir ? await entry(localCandidate).catch(optionalDownloadError) : await entry(localCandidate);
     if (!localStat?.isFile()) continue;
-    if (localStat.size === meta.bytes && await fileDigest(localCandidate) === meta.sha256) {
+    const matches = localStat.size === meta.bytes && (dir===downloadsDir ?
+      await fileDigest(localCandidate).catch(optionalDownloadError) : await fileDigest(localCandidate)) === meta.sha256;
+    if (matches) {
       return {filePath: localCandidate, cleanup: false};
     }
     mismatched = true;
@@ -263,10 +265,21 @@ async function fetchAssetFile(meta, sourceUrl, label, progress) {
   return {filePath: tmpFile, cleanup: true};
 }
 
-async function loadBundledBaselineHashes(baselineHashesPath = defaultBaselineHashesPath) {
+async function loadBundledBaselineHashes(baselineHashesPath, currentBook) {
   try {
     const raw = JSON.parse(await readFile(baselineHashesPath, 'utf8'));
-    return raw?.hashes && typeof raw.hashes === 'object' ? raw.hashes : null;
+    if (!raw?.hashes || typeof raw.hashes !== 'object') return null;
+    // 先更新程序、后首次同步时，旧卡没有已保存的基线。只认同一 UID 的旧版完整签名。
+    // mergeWorldbookDelta 仍优先使用账号上次同步的基线，避免覆盖玩家后来改回的内容。
+    if (raw.previousHashes && !currentBook?.extensions?.manosaba_base_hashes) {
+      const entries=normalizeEntriesMap(currentBook);
+      for (const [id,previous] of Object.entries(raw.previousHashes)) {
+        if (Object.hasOwn(raw.hashes,id) && entries.has(id) && entrySignature(entries.get(id))===previous) {
+          raw.hashes[id]=previous;
+        }
+      }
+    }
+    return raw.hashes;
   } catch {
     return null;
   }
@@ -304,7 +317,7 @@ export async function updateUserWorldbook({
     if (baselineBookPath && (await entry(baselineBookPath))?.isFile()) {
       baselineBook = JSON.parse(await readFile(baselineBookPath, 'utf8'));
     } else if (useBundledBaseline && baselineHashesPath) {
-      baselineHashes = await loadBundledBaselineHashes(baselineHashesPath);
+      baselineHashes = await loadBundledBaselineHashes(baselineHashesPath, currentBook);
     }
 
     const {merged, stats} = mergeWorldbookDelta(currentBook, incomingBook, {

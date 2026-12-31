@@ -1,12 +1,12 @@
 {
   "version": "2.26.3",
-  "revision": 13,
-  "sha256": "2d61691108b3cb6a4a70536a4421f1d2f5ee0bb5696e3a1883b065effd9e6d6b",
+  "revision": 14,
+  "sha256": "375ed05a4dc50c8b3bd27c0d96eda5f8e134347cbd7d23f419d17df622cef52e",
   "server": [
     [
       "INSTALL.md",
-      6230,
-      "6278939c64ce14b0ff87f61cee1f57ad46c65bc80093ac28582a1205969100a4"
+      6845,
+      "dbffec95904217c05a97d7b06aa1e060b09b54e6a2842d0adef7ca5919ab2f1d"
     ],
     [
       "install.mjs",
@@ -850,8 +850,8 @@
     ],
     [
       "resource/rolecard/tavern-extension/msb-character-briefs.mjs",
-      13565,
-      "5eb55855a4e9702dd3a57d8594a43366a48f2dd51d84f8140588e4429a779e7d"
+      13706,
+      "82379926a46182b10b34c1018bdfc9d0dd40f2e04527b78c035a1842f7939d2e"
     ],
     [
       "resource/rolecard/tavern-extension/msb-compiler.mjs",
@@ -885,8 +885,8 @@
     ],
     [
       "resource/rolecard/tavern-extension/service-panel.mjs",
-      78474,
-      "33f81e44d30da559d1056fd56bb873aa97347741bcb66f2694b91c192c10cd4a"
+      79536,
+      "15e05914715f9fd98f6fede2aeec5a26f973d6b94aaa0efc3800036a2a18add7"
     ],
     [
       "resource/rolecard/tavern-extension/stage-choice.mjs",
@@ -955,8 +955,8 @@
     ],
     [
       "service-media.mjs",
-      30364,
-      "cfc2a253cec246467631b8243eabaf7549b06ca4f13801051b5094e42ff4de35"
+      30693,
+      "ec6b5c300d613d950e8f630a875a0ef74870b6c669f6c7609e21e7156bb68f40"
     ],
     [
       "service-runtime.mjs",
@@ -970,8 +970,8 @@
     ],
     [
       "service-updater.mjs",
-      21979,
-      "e9c569f832e42bf650b43aea97f02dc1e152d8bfc4a1a8c11ed1e4dde986b62e"
+      22826,
+      "37da0cf2013c15c3e1e5abcc8297c1bd1251c7b77f62c056cf6dca953a461598"
     ],
     [
       "tools/compact-portraits.mjs",
@@ -1000,13 +1000,13 @@
     ],
     [
       "worldbook-baseline.json",
-      3230,
-      "5c8fc911f8d98726eed8af706bd3b3512419f6a93e2077a934df4c2fd931ae63"
+      3690,
+      "4ceda20c321b8fc934face86253de27ebd17547160731127d0f16b056961f598"
     ],
     [
       "service-assets.json",
-      12219,
-      "6cea4e73b2d215188174af4197ba6905f7704964a1bee4f7bc7b279837595bc2"
+      12563,
+      "d28165e53c66fc1c3b3cc15c5dbcd95b1a497df9d8b53c6afcb19639c8afabf4"
     ],
     [
       "index.mjs",
@@ -1154,7 +1154,7 @@
     [
       "release-notes.mjs",
       null,
-      "ZXhwb3J0IGRlZmF1bHQgeyJjaGFuZ2Vsb2ciOlt7InZlcnNpb24iOiIxLjAxIiwiZGF0ZSI6IjIwMjYtMTItMzAiLCJ0aXRsZSI6IuS6keerr+eDreabtOaWsCIsImpvdXJuYWwiOnsia2luZCI6Im1ham9yIiwiY2hhcmFjdGVyIjoiRW1hIiwib3V0Zml0Ijoic21pbGUifSwic3VtbWFyeSI6IuKAnOWkp+Wutu+8jOacieaWsOa2iOaBr+WVpu+8geKAnSIsInNlY3Rpb25zIjp7ImFkZGVkIjpbIui1hOa6kOihpeS4geS4i+i9veWQjueri+WNs+eUn+aViOOAgiJdLCJpbXByb3ZlZCI6WyLlkIzmraXkuJbnlYzkuabml7bkv53nlZnoh6rmlLnmnaHnm67jgIIiLCLnqIvluo/lkozoiJ7lj7DliY3nq6/kuIDotbfmm7TmlrDjgIIiXX19LHsidmVyc2lvbiI6IjEuMDAiLCJkYXRlIjoiMjAyNi0xMi0zMCIsInRpdGxlIjoi6a2U6KOB55m+56C0Iiwic3VtbWFyeSI6IumtlOWls+WuoeWIpO+8jOeOsOWcqOW8gOW6reOAgiIsInNlY3Rpb25zIjp7InN0b3J5IjpbIuiHquWIm+S4u+inku+8jOS4jueLseWPi+e7k+S4i+eJueWIq+e+gee7iuOAgiJdLCJ0cmlhbCI6WyLlh7rnpLror4HnianvvIzmjIflh7ror4Hor43kuK3nmoTnn5vnm77jgIIiXSwibWVkaWEiOlsi5Y+M54mH5aS044CB5Y6f5aOw6K+t6Z+z5LiO5Y6f55S75qih5byP44CCIl19fV19Owo="
+      "ZXhwb3J0IGRlZmF1bHQgeyJjaGFuZ2Vsb2ciOlt7InZlcnNpb24iOiIxLjAyIiwiZGF0ZSI6IjIwMjYtMTItMzEiLCJ0aXRsZSI6IuS6uueJqeabtOaWsCIsInN1bW1hcnkiOiLigJzlkozlpbPlranlrZDku6zkuIDotbfmhInlv6vlnLDlrqHliKTlkKfvvIHigJ0iLCJzZWN0aW9ucyI6eyJpbXByb3ZlZCI6WyLmm7TmlrDkuobkvZDkvK/nsbPojonkuprjgIHlrp3nlJ/njpvmoLzjgIHpu5Hpg6jlpYjlj7bpppnjgIHntKvol6Tkuprph4zmspnlkozmqZjpm6rojonnrYnkurrnmoTmoaPmoYjjgIIiXX19LHsidmVyc2lvbiI6IjEuMDEiLCJkYXRlIjoiMjAyNi0xMi0zMCIsInRpdGxlIjoi5LqR56uv54Ot5pu05pawIiwiam91cm5hbCI6eyJraW5kIjoibWFqb3IiLCJjaGFyYWN0ZXIiOiJFbWEiLCJvdXRmaXQiOiJzbWlsZSJ9LCJzdW1tYXJ5Ijoi4oCc5aSn5a6277yM5pyJ5paw5raI5oGv5ZWm77yB4oCdIiwic2VjdGlvbnMiOnsiYWRkZWQiOlsi6LWE5rqQ6KGl5LiB5LiL6L295ZCO56uL5Y2z55Sf5pWI44CCIl0sImltcHJvdmVkIjpbIuWQjOatpeS4lueVjOS5puaXtuS/neeVmeiHquaUueadoeebruOAgiIsIueoi+W6j+WSjOiInuWPsOWJjeerr+S4gOi1t+abtOaWsOOAgiJdfX0seyJ2ZXJzaW9uIjoiMS4wMCIsImRhdGUiOiIyMDI2LTEyLTMwIiwidGl0bGUiOiLprZToo4Hnmb7noLQiLCJzdW1tYXJ5Ijoi6a2U5aWz5a6h5Yik77yM546w5Zyo5byA5bqt44CCIiwic2VjdGlvbnMiOnsic3RvcnkiOlsi6Ieq5Yib5Li76KeS77yM5LiO54ux5Y+L57uT5LiL54m55Yir576B57uK44CCIl0sInRyaWFsIjpbIuWHuuekuuivgeeJqe+8jOaMh+WHuuivgeivjeS4reeahOefm+ebvuOAgiJdLCJtZWRpYSI6WyLlj4zniYflpLTjgIHljp/lo7Dor63pn7PkuI7ljp/nlLvmqKHlvI/jgIIiXX19XX07Cg=="
     ],
     [
       "reply-nodes.mjs",

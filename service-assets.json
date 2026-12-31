@@ -1,6 +1,6 @@
 {
   "version": "2.26.3",
-  "revision": 13,
+  "revision": 14,
   "packages": [
     {
       "name": "manosaba-resources-v2.26.3-720.zip",
@@ -299,6 +299,17 @@
   "mirrors": [],
   "changelog": [
     {
+      "version": "1.02",
+      "date": "2026-12-31",
+      "title": "人物更新",
+      "summary": "“和女孩子们一起愉快地审判吧！”",
+      "sections": {
+        "improved": [
+          "更新了佐伯米莉亚、宝生玛格、黑部奈叶香、紫藤亚里沙和橘雪莉等人的档案。"
+        ]
+      }
+    },
+    {
       "version": "1.01",
       "date": "2026-12-30",
       "title": "云端热更新",
@@ -347,9 +358,9 @@
       "name": "manosaba-worldbook-v2.26.3.json",
       "worldName": "魔裁百破 · 酒馆演出",
       "version": "2.26.3",
-      "revision": 13,
-      "bytes": 1065277,
-      "sha256": "0b0b90aa945af6419676a56c7f90aa7aa7a5876896421765715dfdf6d202b5bf",
+      "revision": 14,
+      "bytes": 1070603,
+      "sha256": "482bd6c62f4bfc59cdba50dcec647dee895252d2053575b2c7c1ad390fd72a7a",
       "entriesCount": 102
     },
     "service": null

@@ -47,6 +47,13 @@ export async function entry(file) {
   });
 }
 
+// 下载目录仅用于发现手动下载的包。安卓未授权时继续使用云端，
+// 不放宽对实际资源库、安装位置、写入或清理失败的检查。
+export function optionalDownloadError(err) {
+  if (err.code === 'EACCES' || err.code === 'EPERM') return null;
+  throw err;
+}
+
 // 异步解析资源根目录（支持 PC 通过 media-config.json 把资源放到非 C 盘；保持顶层同步导出兼容 VM 路径测试）。
 export async function resolveLibrary() {
   if (process.env.MANOSABA_MEDIA_HOME) return path.resolve(process.env.MANOSABA_MEDIA_HOME);
@@ -584,7 +591,7 @@ export async function storageSummary({lib, activeEdition, includeActive = false}
   for (const p of getPatches()) knownZips.set(p.name, p.bytes);
   for (const [name, expectedBytes] of knownZips) {
     const loc = path.join(downloadsDir, name);
-    const st = await entry(loc);
+    const st = await entry(loc).catch(optionalDownloadError);
     if (st?.isFile() && st.size === expectedBytes) {
       downloadZips.push({path: loc, name, bytes: st.size});
     }

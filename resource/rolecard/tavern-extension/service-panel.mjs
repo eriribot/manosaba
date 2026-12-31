@@ -573,12 +573,14 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       again();return;
     }
     const luker=who.kind==='luker',termux=who.kind==='termux';
+    const mobileFolder=termux && installer.choose && installer.inspect;
     if(!who.installed) {
       present('首次安装',luker ? '通过 Luker 从 Git 安装服务插件。\n插件会在重启后随酒馆运行。' :
         '通过酒馆从 Git 安装当前账号的扩展。\n请只安装你信任的程序。');
       group('patch',luker?'安装服务插件':'安装扩展程序','第 1 步','由酒馆获取「魔裁百破」服务安装器。');
-      group('folder',luker?'检查插件开关':termux?'完成服务安装':'选择酒馆文件夹','第 2 步',
-        luker?'在管理员面板确认已启用服务端插件。':termux?'在 Termux 里执行一次安装命令。':'选择放着 Start.bat 的文件夹，确认后写入服务插件。');
+      group('folder',luker?'检查插件开关':termux && !mobileFolder?'完成服务安装':'选择酒馆文件夹','第 2 步',
+        luker?'在管理员面板确认已启用服务端插件。':mobileFolder?'从左上角菜单进入 Termux，选 SillyTavern。授权后自动安装。':
+        termux?'建议用支持选择文件夹的手机浏览器打开本机酒馆。':'选择放着 Start.bat 的文件夹，确认后写入服务插件。');
       group('screen','重启酒馆','第 3 步','回到原聊天，选择画质并下载资源。');
       action(buttons,'安装扩展程序',async event=>{
         if(!event.isTrusted)return;
@@ -606,12 +608,12 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       group('screen','重启后下载资源','下一步','打开「安装与资源」，选择画质和语音。');
       action(buttons,'重新检查',refresh,true);return;
     }
-    if(termux) {
+    if(termux && !mobileFolder) {
       if(!/^[A-Za-z0-9_-]+$/.test(who.handle)) {
         present('请由服主完成安装','该账号需要自定义路径，请按 Git 仓库里的安装说明操作。');again();return;
       }
       const command='cd "$HOME/SillyTavern" && node "data/'+who.handle+'/extensions/manosaba/install-host.mjs"';
-      present('扩展已安装','在 Termux 新建会话，粘贴并执行下方命令。\n适用于默认的 SillyTavern 目录。');
+      present('扩展已安装','当前浏览器无法授权文件夹。请用新版 Edge 打开本机酒馆继续自动安装。\n也可在 Termux 新会话执行下方命令，仅适用于默认目录。');
       details.textContent=command;
       group('folder','安装服务插件',who.handle,'核对 Git 文件，备份配置并开启服务插件。其他已装插件也会随酒馆启用。');
       group('screen','重启酒馆','下一步','安装成功后，保存进度并重启原会话中的酒馆，再回到这张卡下载资源。');
@@ -621,9 +623,13 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
   }
   function firstInstall(who, message = '') {
     const git=desktop?.git;
-    present(message ? '安装未完成' : git?'扩展已安装':'首次安装', message || '选择这台电脑上的酒馆目录。\n确认后自动安装服务和舞台。');
-    group('folder','选择酒馆文件夹','第 1 步','选平时双击 Start.bat 的那一层，点「允许」查看。');
-    group('patch','确认安装','第 2 步','核对账号后，允许 Chrome 写入该文件夹。');
+    const mobile=who.kind==='termux';
+    present(message ? '安装未完成' : git?'扩展已安装':'首次安装', message || (mobile ?
+      '选择手机里的 SillyTavern 文件夹。\n授权后自动安装，无需输入命令。' : '选择这台电脑上的酒馆目录。\n确认后自动安装服务和舞台。'));
+    group('folder','选择酒馆文件夹','第 1 步',mobile ?
+      '点左上角 ☰ → Termux → SillyTavern，再点「使用此文件夹」。' : '选平时双击 Start.bat 的那一层，点「允许」查看。');
+    group('patch','确认安装','第 2 步',mobile ?
+      '允许查看所选目录，核对账号后点「确认安装」和「保存更改」。' : '核对账号后，允许 Chrome 写入该文件夹。');
     group('screen','重启酒馆','第 3 步','重新打开这张卡，选择要下载的画质。');
     action(buttons,'选择酒馆文件夹',async event=>{
       if (!event.isTrusted) return;
@@ -632,7 +638,11 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
         const root=await desktop.choose();
         if (id!==serial || !active()) return;
         present('正在核对安装位置',git?'正在逐个检查酒馆从 Git 取得的文件。':'检查当前酒馆、账号和卡内程序。');
-        const setup=await desktop.inspect(root,current(),who);
+        const setup=await desktop.inspect(root,current(),who,(n,total)=>{
+          if(id!==serial || !active())return;
+          bar.hidden=false;bar.max=total;bar.value=n;
+          details.textContent='已检查 '+n+' / '+total+' 个文件';
+        });
         if (id!==serial || !active()) return;
         present('确认安装到本机','服务插件将随酒馆运行。请只安装来自可信作者的角色卡。');
         group('folder',setup.name,'版本 '+who.version,'服务插件 · plugins/manosaba');
@@ -640,7 +650,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
         group('edit','服务插件',setup.changed?'需开启':'已开启',setup.changed?
           '先备份 config.yaml，再开启服务插件。'+(setup.others.length?'重启也会加载已有插件，请先核对：'+setup.others.join('、'):''):
           '沿用当前酒馆配置。');
-        action(buttons,'确认安装',e=>{if(e.isTrusted) return installWindows(setup,who);},true);
+        action(buttons,'确认安装',e=>{if(e.isTrusted) return installToFolder(setup,who);},true);
         action(buttons,'返回',()=>firstInstall(who));
       } catch(e) {
         if (id===serial && active()) firstInstall(who,e.name==='AbortError'?'已取消选择。':e.installHint || '无法读取此目录，请重新选择酒馆文件夹。');
@@ -649,20 +659,22 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     if(!git)action(buttons,'下载服务扩展',download);
     again();
   }
-  async function installWindows(setup,who) {
+  async function installToFolder(setup,who) {
     const id=++serial; busy=true;
     const valid=()=>id===serial && active();
     present('正在安装','请允许浏览器保存更改，完成前保持页面打开。');
     const progress=(n,total,part)=>{
       if (!valid()) return;
-      note.textContent='正在写入并检查'+part+'文件。\n完成前请保持页面打开。';
+      note.textContent=(part==='复核'?'正在复核已保存的文件。':'正在写入并检查'+part+'文件。')+'\n完成前请保持页面打开。';
       bar.hidden=false; bar.max=total; bar.value=n;
       details.textContent='已核对 '+n+' / '+total+' 个文件';
     };
     try {
       await setup.install(valid,progress);
       if (!valid()) return;
-      present('已安装，请重启酒馆','保存进度，关闭酒馆命令窗口。\n再双击 '+setup.launcher+'。');
+      present('已安装，请重启酒馆',who.kind==='termux' ?
+        '保存进度，按平时的方式重启酒馆。\n保留此页面，回来点「刷新并继续」。' :
+        '保存进度，关闭酒馆命令窗口。\n再双击 '+setup.launcher+'。');
       if (setup.changed) details.textContent='原配置已备份到 '+setup.backup;
       group('patch','服务与舞台已安装',who.handle,'保留此页面，酒馆重启后将自动检测。');
       group('screen','下一步','下载资源','刷新页面后回到原聊天，在「安装与资源」选择画质。');

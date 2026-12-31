@@ -53,7 +53,7 @@ export function createGitInstall(win, git, windows) {
     const [major,minor,patch]=String(who.version).split('.').map(Number);
     if (!(major>1 || major===1 && (minor>19 || minor===19 && patch>=1))) fail('请先把酒馆更新到 1.19.1 或更高版本。');
     const android=/Android/i.test(win.navigator.userAgentData?.platform || win.navigator.userAgent);
-    const kind=windows ? 'windows' : android ? 'termux' : 'other';
+    const kind=android ? 'termux' : windows ? 'windows' : 'other';
     if(kind==='other')return {...who,kind};
     const extensions=await request('/api/extensions/discover');
     if(!Array.isArray(extensions))fail('无法读取当前账号的扩展列表。');

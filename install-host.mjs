@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const exists=p=>lstat(p).catch(e=>{if(e.code!=='ENOENT')throw e;return null;});
-const pin='517e6b339435cff8cba99dc757ed0ea364abf864376bbdd1b2fbc82add52b712';
+const pin='633eb37197ba3b0426126760aa9b59748a5e3f25b73716d138fe27471e888657';
 async function install() {
   const host=await realpath(process.cwd());
   const source=await realpath(dirname(fileURLToPath(import.meta.url)));

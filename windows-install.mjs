@@ -1,8 +1,10 @@
-// 角色卡与 Git 安装器共用。必须由玩家选择本机酒馆目录，再明确同意安装。
+// Windows 和安卓共用目录安装器。安卓只读受检的 Git 安装清单，不走旧卡内 ZIP。
 export function createWindowsInstall(win, pinned, plan) {
   const {location, navigator} = win;
+  const platform=navigator.userAgentData?.platform || navigator.userAgent;
+  const android=/Android/i.test(platform);
   if (win.top !== win || !win.isSecureContext || !['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-      || !/Windows/i.test(navigator.userAgentData?.platform || navigator.userAgent)
+      || (android ? !plan.git : !/Windows/i.test(platform))
       || !win.showDirectoryPicker || !navigator.locks?.request || !win.crypto?.subtle || (!plan.git && !win.DecompressionStream)
       || !win.SillyTavern?.libs?.yaml?.parseDocument) return null;
   const encoder = new TextEncoder();
@@ -34,7 +36,7 @@ export function createWindowsInstall(win, pinned, plan) {
     if (!version.agent?.startsWith('SillyTavern:') || version.lukerVersion || me.admin!==true || !validName(me.handle)) return null;
     return {version:version.pkgVersion,handle:me.handle};
   }
-  async function readGit(extensions,item,release) {
+  async function readGit(extensions,item,release,progress) {
     const source=await find(extensions,service,true);
     const index=source && await find(source,'install-set.json');
     if (!index) fail('该账号下没有找到刚安装的 Git 扩展。请核对所选酒馆。');
@@ -47,20 +49,29 @@ export function createWindowsInstall(win, pinned, plan) {
       fail('Git 安装清单和程序版本不一致，未写入文件。');
     }
     const server=new Map(), client=new Map();
+    const folders=new Map([['',Promise.resolve(source)]]);
+    function directory(path) {
+      if (!folders.has(path)) {
+        const cut=path.lastIndexOf('/');
+        const parent=directory(cut<0?'':path.slice(0,cut));
+        folders.set(path,parent.then(folder=>folder && find(folder,path.slice(cut+1),true)));
+      }
+      return folders.get(path);
+    }
     async function load([path,size,digest]) {
       const parts=path.split('/');
       if (!parts.every(validName) || server.has(path) || !Number.isSafeInteger(size) || size<0 || size>8*1024*1024) {
         fail('Git 安装清单无效。');
       }
       const name=parts.pop();
-      let folder=source;
-      for(const part of parts)folder=folder && await find(folder,part,true);
+      const folder=await directory(parts.join('/'));
       const handle=folder && await find(folder,name);
       const file=handle && await handle.getFile();
       if(!file || file.size!==size)fail('Git 扩展文件缺失或大小不同，请检查扩展后重试。');
       const bytes=new Uint8Array(await file.arrayBuffer());
       if(await hash(bytes)!==digest)fail('Git 扩展校验未通过，已停止安装并保留原文件。');
       server.set(path,bytes);
+      progress?.(server.size,table.server.length);
     }
     for(let i=0;i<table.server.length;i+=8) await Promise.all(table.server.slice(i,i+8).map(load));
     if(server.size!==table.server.length)fail('安装清单里有重复文件。');
@@ -154,8 +165,9 @@ export function createWindowsInstall(win, pinned, plan) {
     }
     return others.sort();
   }
-  async function inspect(root, item, who) {
-    const wrong='请选择平时双击 Start.bat 的 SillyTavern 文件夹，里面应有 server.js 和 config.yaml。';
+  async function inspect(root, item, who, progress) {
+    const wrong=android ? '请点左上角菜单，选择 Termux → SillyTavern，里面应有 server.js 和 config.yaml。'
+      : '请选择平时双击 Start.bat 的 SillyTavern 文件夹，里面应有 server.js 和 config.yaml。';
     const pkg=await find(root,'package.json'), cfg=await find(root,'config.yaml');
     const src=await find(root,'src',true);
     if (!pkg || !cfg || !src || !await find(src,'plugin-loader.js') || !await find(root,'server.js')) fail(wrong);
@@ -188,11 +200,13 @@ export function createWindowsInstall(win, pinned, plan) {
       fail('检测到已有魔裁组件，已保留原目录。请先重启酒馆，再点「重新检查」。');
     }
     const others=config.changed ? await otherPlugins(plugins) : [];
-    const {server,client}=plan.git ? await readGit(extensions,item,release) : await unpack(item);
+    const {server,client}=plan.git ? await readGit(extensions,item,release,progress) : await unpack(item);
     const dataRoot=parts.join('/');
-    server.set('media-config.json',encode(JSON.stringify({stDataRoot:dataRoot,mediaHome:dataRoot+'/_manosaba/resources'},null,2)+'\n'));
+    const settings={stDataRoot:dataRoot};
+    if (!android) settings.mediaHome=dataRoot+'/_manosaba/resources';
+    server.set('media-config.json',encode(JSON.stringify(settings,null,2)+'\n'));
     const backup='config.yaml.manosaba-'+(await hash(raw)).slice(0,12)+'.bak';
-    const launcher=await find(root,'Start.bat')?'Start.bat':'平时的启动程序';
+    const launcher=!android && await find(root,'Start.bat')?'Start.bat':'平时的启动程序';
     async function install(active, progress) {
       if (await root.requestPermission({mode:'readwrite'})!=='granted') fail('未获得文件夹写入权限。可重新选择酒馆文件夹。');
       // 保留点击手势给权限提示，随后用同源互斥锁阻止另一个标签页同时写入。
@@ -227,7 +241,9 @@ export function createWindowsInstall(win, pinned, plan) {
       const entries=[], written=[];
       function fileError(name,error) {
         if (error?.installHint) throw error;
-        const hint='无法保存或核对「'+name.split('/').at(-1)+'」。请检查空间、权限和 Windows 安全中心的保护历史。如有拦截请停止安装，联系作者。';
+        const hint='无法保存或核对「'+name.split('/').at(-1)+'」。'+(android ?
+          '请检查手机剩余空间，重新选择 Termux 里的 SillyTavern 并允许写入。' :
+          '请检查空间、权限和 Windows 安全中心的保护历史。如有拦截请停止安装，联系作者。');
         throw Object.assign(Error(error?.message || hint,{cause:error}),{installHint:hint});
       }
       async function batch(items,run) {
@@ -263,11 +279,13 @@ export function createWindowsInstall(win, pinned, plan) {
         entries.push(()=>copy(last));
       }
       // 较早写入的文件可能在安装过程中被移除或改动。入口可加载之前再次核对整套内容。
+      let verified=0;
       await batch(written,async ({dest,file,bytes})=>{
         check();
         try {
           const handle=await find(dest,file);
           if (!handle || !equal(bytes,await read(handle))) fileError(file);
+          if (android) progress(++verified,written.length,'复核');
         } catch(e) { fileError(file,e); }
       });
       await verifyHost();
