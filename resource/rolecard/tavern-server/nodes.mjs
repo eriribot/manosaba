@@ -539,7 +539,7 @@ function commit(db, room, body) {
     // Store this on the immutable reply, outside the shared swipe baseline.
     // Preserve signed protagonist lines even if the writer paraphrased the
     // submitted turn. Older bookmarks count only the lines retained then.
-    ...(floor.playerTurn && !floor.playerTurn.text.includes('【导演指令') && {writerDialogue:true}),
+    ...(floor.playerTurn && {writerDialogue:true}),
     ...(floor.baseline?.socialVersion===1 && {storyEventOnly:true,relationshipHistoryVersion:1}),
     ...(floor.baseline?.socialVersion===1 && floor.baseline.relationshipVersion===1 && {relationshipVersion:1}),
     ...(reached.progress?.story?.phase==='Adv08' && reached.dossier?.globals?.day===1 &&

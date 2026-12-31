@@ -34,14 +34,14 @@ export function isBacklogNotice(m){
 export function isHiddenStoryMessage(m){
   return m?.is_system===true && !m.extra?.type && !m.extra?.tool_invocations &&
     !m.extra?.bbs_internal_notice && !isBacklogNotice(m) &&
-    !!(m.extra?.bbs_hidden || m.extra?.manosabaReplyNode || m.is_user || m.name===cardName);
+    !!(m.xb_summary_hidden===true || m.extra?.bbs_hidden || m.extra?.manosabaReplyNode || m.is_user || m.name===cardName);
 }
 export function isStoryMessage(m){
   return !!m && (m.is_system ? isHiddenStoryMessage(m) :
     !m.extra?.bbs_internal_notice && !m.extra?.tool_invocations && !isBacklogNotice(m));
 }
 export function isCardOpening(m){
-  return isStoryMessage(m) && !m.is_user && (!m.is_system || m.name===cardName) &&
+  return isStoryMessage(m) && !m.is_user && (!m.is_system || m.name===cardName || m.xb_summary_hidden===true) &&
     typeof m.mes==='string' && openingPattern.test(m.mes);
 }
 
@@ -52,6 +52,23 @@ export function bookRequest(data){
     Array.isArray(part) ? part.some(marked) :
     !!part && typeof part==='object' && (marked(part.content) || marked(part.text) || marked(part.mes));
   return marked(Array.isArray(data)?data:data?.chat) || marked(data?.messages);
+}
+
+// Both public ST and LittleWhiteBox emit {chat, dryRun:false}. Only touch
+// a payload that actually contains the current stage's injected instructions.
+// No extra identifiers are put into the player's chat or the model prompt.
+export function ownsWriterPrompt(data,instructions){
+  if(!instructions || data?.dryRun || !Array.isArray(data?.chat) || bookRequest(data))return false;
+  const norm=s=>s.replace(/\s+/gu,'');
+  const expected=norm(instructions);
+  if(!expected)return false;
+  return data.chat.some(row=>{
+    if(!row || row.role==='tool')return false;
+    const body=typeof row.content==='string' ? row.content :
+      Array.isArray(row.content) ? row.content.map(part=>typeof part==='string'?part:
+        typeof part?.text==='string'?part.text:'').join('') : '';
+    return body.length>0 && norm(body).includes(expected);
+  });
 }
 
 // ST 1.19.1 assigns index before calling generate_interceptor. Swipe has

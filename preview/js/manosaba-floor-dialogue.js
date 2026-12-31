@@ -70,21 +70,6 @@ function restorePlayerRows(script,story) {
   return result;
 }
 
-// A daily conversation may start with the submitted question spread over
-// several speech rows. Only the writer can establish the exchange. A second
-// player turn needs a real character response in between, including on stage.
-function answeredQuestion(rows,literal) {
-  const speech=rows.filter(r=>r.kind==='speech');
-  let i=speech.findIndex(r=>r.player);
-  if(i<0)return false;
-  let question='';
-  while(speech[i]?.player)question+=speech[i++].text;
-  if(question!==literal)return false;
-  const rest=speech.slice(i),next=rest.findIndex(r=>r.player);
-  return next>0 && rest.slice(0,next).some(r=>actorId(r.speaker)) &&
-    !rest.slice(next).some(r=>r.player && speechContent(r.text)===literal);
-}
-
 // "好啊，一起去探索。我跟着艾玛走出房间。" may combine a spoken
 // sentence and an action. Require the *writer's* first signed line and a
 // complete positive movement clause. Never infer a clipped quote from the
@@ -100,7 +85,7 @@ export function spokenBeforeMovement(rows,literal){
   return first.text;
 }
 
-export function floorDialogue({body,main,prose,turn,name,legacy,faceCues,numberRows=false,dailyDialogue=false,mixedDialogue=false,writerDialogue=false}) {
+export function floorDialogue({body,main,prose,turn,name,legacy,faceCues,numberRows=false,dailyDialogue=false}) {
   const story=proseRows(prose,name,legacy);
   const script=scriptRows(body,name,legacy);
   if (legacy) return {lead:turn?.text,rows:script,fallback:story};
@@ -111,66 +96,47 @@ export function floorDialogue({body,main,prose,turn,name,legacy,faceCues,numberR
       row.options={...row.options,表情:cue.face};
   }
   const written=playBlock(main)?.[1];
-  // With no separate prose, a single-API writer's own signed script is the source.
-  const transcript=story.length ? story : written ? scriptRows(written,name,false).filter(row=>row.kind==='speech') : [];
+  const writtenSpeech=written ? scriptRows(written,name,false).filter(row=>row.kind==='speech') : [];
+  // When body is the writer's own <ManosabaPlay>, stray wrappers outside the tag
+  // must not override the script and wipe out writer-authored player lines.
+  const singleScript=Boolean(written && body===written);
+  const useWritten=writtenSpeech.length>0 && (
+    !story.length ||
+    (singleScript && (writtenSpeech.some(r=>r.player) || !story.some(r=>r.player))) ||
+    (!story.some(r=>r.player) && story.length<=1 && (writtenSpeech.length>1 || writtenSpeech.some(r=>r.player)))
+  );
+  const transcript=useWritten ? writtenSpeech : story;
   let rows=script.length ? restorePlayerRows(script,transcript) : story;
   if(numberRows){
     let ordinal=0;
     for(const row of rows)if(row.kind==='speech')row.ordinal=++ordinal;
   }
-  let literal=submittedPlayerSpeech(turn?.text,name,{dailyDialogue});
-  if (!literal) {
-    const input=turn?.text;
-    if (!input) return {rows,fallback:story};
-    const directions=new Set([input,...input.split(/\r?\n/)].map(speechContent));
-    const audible=row=>!row.player || !directions.has(speechContent(row.text));
-    return {rows:rows.filter(audible),fallback:story.filter(audible)};
+  const input=turn?.text;
+  const literal=submittedPlayerSpeech(input,name,{dailyDialogue});
+  const directions=new Set();
+  if (typeof input==='string' && input.trim()) {
+    if (!literal) {
+      for (const line of [input,...input.split(/\r?\n/)]) {
+        const clean=speechContent(line);
+        if (clean) directions.add(clean);
+      }
+    } else {
+      for (const line of input.split(/\r?\n/)) {
+        const clean=speechContent(line);
+        if (clean && !submittedPlayerSpeech(line,name,{dailyDialogue})) directions.add(clean);
+      }
+    }
   }
+  const audible=row=>!row.player || !directions.has(speechContent(row.text));
+  rows=rows.filter(audible);
+  if (!literal) return {rows,fallback:story.filter(audible)};
 
-  // Only the user turn is hidden. restorePlayerRows has already checked the
-  // signed dialogue against the writer, including paraphrases and follow-ups.
-  if (!rows.some(row=>row.kind==='speech')) rows=[...rows,...story];
-  const players=rows.filter(row=>row.player);
-  if(writerDialogue && players.length)return {rows,fallback:[]};
-  // Keep the original page layout for old replies. When the story starts
-  // with a reaction, the lead is a logical anchor, never a printed line.
-  const matches=new Map();
-  if(dailyDialogue && mixedDialogue && literal===turn.text.trim()){
-    const words=spokenBeforeMovement(transcript,literal);
-    if(words && players[0]?.text===words){
-      // Follow-on protagonist speech stays at its authored position. The
-      // visual layer is not allowed to invent a second line for the player.
-      const authored=transcript.filter(r=>r.player);
-      if(players.length===authored.length && players.every((r,i)=>r.text===authored[i].text) &&
-         answeredQuestion(transcript,words) && answeredQuestion(rows,words))
-        return {lead:undefined,rows,fallback:[]};
-      literal=words;
-    }
-  }
-  const signature=speechContent(literal);
-  if(dailyDialogue && literal===turn.text.trim() && signature===literal &&
-      answeredQuestion(transcript,literal) && answeredQuestion(rows,literal))
-    return {lead:undefined,rows,fallback:[]};
-  const whole=players.find(row=>speechContent(row.text)===signature);
-  if (whole) matches.set(whole,literal);
-  else {
-    const parts=literal.split('\n').filter(part=>part.trim());
-    let i=0;
-    for (const row of players) {
-      if (i<parts.length && speechContent(row.text)===speechContent(parts[i])) matches.set(row,parts[i++]);
-    }
-    if (i!==parts.length) matches.clear();
-  }
-  // If the writer already placed explicit player dialogue lines inside a
-  // mixed action+dialogue scene, keep those positioned spoken beats rather
-  // than deleting them and dumping the raw action outline at beat 0.
-  if (!matches.size && players.length && /[“「『"（(*]/u.test(turn?.text || '') &&
-      players.some(row => literal.includes(speechContent(row.text)))) {
-    return {lead:undefined,rows,fallback:[]};
-  }
-  rows=rows.filter(row=>!row.player || matches.has(row))
-    .map(row=>row.player ? {...row,text:matches.get(row)} : row);
-  return {lead:matches.size ? undefined : literal,rows,fallback:[]};
+  // Play every writer-authored protagonist line in its authored position (in both
+  // single-API and dual-API floors, including paraphrases and follow-ups). Only
+  // fall back to a hidden logical lead when the writer omitted player speech.
+  if (!rows.some(row=>row.kind==='speech')) rows=[...rows,...story.filter(audible)];
+  if (rows.some(row=>row.player)) return {rows,fallback:[]};
+  return {lead:literal,rows,fallback:[]};
 }
 
 // An old MieMie recording numbered the entire bilingual reply, including notes.

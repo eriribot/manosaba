@@ -9,10 +9,13 @@ import {bondGuide,bondTrack,courtMemoryGuide,hearingScale,highlightRule,localPla
 export function floorTranscript(text) {
   const block=playBlock(text);
   const prose=floorProse(text);
-  if (prose || !block) return prose;
-  const lines=block[1].split(/\r?\n/).map(parseStageRow).filter(beat=>beat.kind==='speech')
-    .map(({speaker,text})=>speaker==='旁白'?text:speaker+'：'+text);
-  return lines.join('\n\n') || '舞台演出';
+  if (!block) return prose;
+  const lines=block[1].split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(parseStageRow)
+    .filter(beat=>beat.kind==='speech' || beat.kind==='plain')
+    .map(beat=>beat.kind==='plain' || beat.speaker==='旁白'?beat.text:beat.speaker+'：'+beat.text);
+  if (prose && (prose.includes('\n') || signedDialogue(prose) ||
+      (lines.length <= 1 && !signedDialogue(lines[0] || '')))) return prose;
+  return lines.join('\n\n') || prose || '舞台演出';
 }
 
 const directorFormat='只输出一个 <ManosabaCues> 调度表，按段号升序，一行一条。原文是待排数据，不复述，不解释。格式固定为 段号|前|指令|参数。举证、收图可用“后”。只写变化，没有指令的段跳过。禁止省略段号。请逐项核对本楼给定的调度候选，确认符合原文就照录，名称严格用表内词。';

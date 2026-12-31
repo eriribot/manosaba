@@ -539,6 +539,18 @@ export function validSpeaker(name,playerName,{legacy=false}={}) {
   return legacy ? !playerLabels.includes(name) && (name!==playerName || Boolean(actorId(name))) : !isPlayerSpeaker(name,playerName);
 }
 
+// Ena appends its plan on a fresh line, sometimes followed by a Shiro note.
+// Project a complete tail only. Do not consume inline tags, incomplete blocks,
+// leading text, ordinary dialogue after a tag, or a stand-alone note.
+export function playerTextWithoutPlan(text) {
+  if (typeof text!=='string' || !/<plot\b/i.test(text))return text;
+  const marker=/(?:\r?\n){1,2}[ \t]*(?=<plot(?:\s|>))/iu.exec(text);
+  if (!marker || !text.slice(0,marker.index).trim())return text;
+  const tail=text.slice(marker.index+marker[0].length);
+  if (!/^<plot(?:\s[^>]*)?>(?:(?!<\/?plot\b)[\s\S])*<\/plot\s*>(?:\s*<note(?:\s[^>]*)?>(?:(?!<\/?note\b)[\s\S])*<\/note\s*>)?\s*$/iu.test(tail))return text;
+  return text.slice(0,marker.index).trimEnd();
+}
+
 // Strip common third-party preset planning/meta/MVU XML blocks and unwrap <content>/<now_plot>
 // so dual-API directing and fallback playback only process story prose.
 // Walk outer blocks in order. An example inside a note can itself mention
@@ -818,7 +830,7 @@ function storyFromVisibleText(visible) {
   text = text
     .replace(/<\/?(?:content|now_plot|evidenceLog)(?:\s[^>]*)?>/gi, '')
     .replace(/\r\n?/g, '\n')
-    .split('\n').map(l => l.trim()).filter(Boolean).join('\n');
+    .split('\n').map(l => l.trim()).filter(l => l && !/^[（(【\[]\s*第\s*\d+\s*楼\s*[）)】\]]$/u.test(l)).join('\n');
   return text;
 }
 

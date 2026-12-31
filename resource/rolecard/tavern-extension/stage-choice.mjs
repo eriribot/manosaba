@@ -1,5 +1,5 @@
 import {backlogWarning,isBacklogNotice,isStoryMessage} from './identity.mjs';
-import {overnightTurn} from './manosaba-ai-protocol.js';
+import {overnightTurn,playerTextWithoutPlan} from './manosaba-ai-protocol.js';
 // The stage owns the set of legal moves. The host owns the chat, the pending
 // player message and the generation lock. A draft is never an action source.
 const action = /^【导演指令：(?:查证|庭审|结案)\/[^\r\n]+$/u;
@@ -23,9 +23,10 @@ export function playerActionText(message) {
 export function historicalPlayerText(message) {
   if (message?.is_user!==true || !isStoryMessage(message)) return '';
   const advice=message.extra?.izumi_advice;
-  return advice?.version===1 && advice.replacementText && message.mes===advice.replacementText &&
+  const visible=playerTextWithoutPlan(message.mes);
+  return advice?.version===1 && advice.replacementText && visible===advice.replacementText &&
     typeof advice.text==='string' && advice.text.trim() && advice.text.length<=16000
-    ? advice.text : message.mes;
+    ? playerTextWithoutPlan(advice.text) : visible;
 }
 
 // A swipe can move the previous assistant message that carried Izumi's
@@ -54,6 +55,62 @@ function replaceAction(host,index,previous,text) {
   host.chat[index]=player;
   host.updateMessageBlock?.(index,player);
   return player;
+}
+
+export const plannerWarning='小白X「剧情规划」把确认框放在了隐藏的聊天区。请停止本次生成，关闭「剧情规划」后重试。';
+
+// A planner draft is owned by the plugin. Never move its DOM, click Send,
+// read its draft, or change the user's plugin settings.
+export function watchPlanner({root,active,context,changed,warn}){
+  const selector='section.ena-planner-preview';
+  let pending=null;
+  const warned=new WeakSet();
+  function target(){
+    if(!active() || !root.hasAttribute('data-manosaba-stage'))return null;
+    const messages=context().chat;
+    const index=messages.findLastIndex(m=>m?.is_user);
+    const source=messages[index];
+    if(!source || source.is_system || !isStoryMessage(source))return null;
+    if(index!==messages.length-1 && !(index===messages.length-2 &&
+        !messages.at(-1)?.is_system && ['', '...'].includes(messages.at(-1)?.mes?.trim())))return null;
+    // LittleWhiteBox 3.4.7 inserts an editor sibling of .mes_text. Earlier
+    // builds may put the preview in the text container itself.
+    const row=root.querySelector('.mes[mesid="'+index+'"]');
+    const node=row?.querySelector('.mes_text '+selector+', '+selector+'[data-lwb-message-part="editor"]');
+    if(!node || !['preparing','ready','planning','preview','error'].includes(node.dataset.phase) ||
+        !node.querySelector('.ena-planner-preview__actions button[data-action="send"]'))return null;
+    return {source,node};
+  }
+  function refresh(){
+    const next=target();
+    if(next?.node===pending?.node && next?.source===pending?.source)return;
+    pending=next;
+    if(next && !warned.has(next.node)){
+      warned.add(next.node);
+      warn(plannerWarning);
+    }
+    changed();
+  }
+  const relevant=node=>node.nodeType===1 && (node.matches(selector)||node.querySelector(selector));
+  const observer=new MutationObserver(changes=>{
+    if(changes.some(c=>c.type==='attributes'?c.target.matches(selector):
+        Array.from(c.addedNodes).some(relevant)||Array.from(c.removedNodes).some(relevant)))refresh();
+  });
+  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-phase']});
+  return {
+    refresh,
+    decorate(state){
+      if(!pending || state.phase!=='writing' || !pending.node.isConnected)return state;
+      return {...state,plannerPending:true,canCancel:typeof context().stopGeneration==='function'};
+    },
+    stop(){
+      const now=target();
+      if(!now || now.node!==pending?.node || now.source!==pending.source || typeof context().stopGeneration!=='function')return false;
+      context().stopGeneration();
+      return true;
+    },
+    disconnect(){observer.disconnect();pending=null;},
+  };
 }
 
 export function createStageChoice({

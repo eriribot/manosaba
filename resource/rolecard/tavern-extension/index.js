@@ -1,7 +1,7 @@
-import { bookRequest, cardName, isCardOpening, isStoryMessage, isQuestioningGreeting, prepareWriterHistory, opening, openingPattern, regexId } from './identity.mjs';
+import { bookRequest, ownsWriterPrompt, cardName, isCardOpening, isStoryMessage, isQuestioningGreeting, prepareWriterHistory, opening, openingPattern, regexId } from './identity.mjs';
 import {serviceHost} from './host.mjs';
 import { installReplyNodes, nodeRequest } from './reply-nodes.mjs';
-import { bindInvestigationInput, createStageChoice, repairRetryInput } from './stage-choice.mjs';
+import { bindInvestigationInput, createStageChoice, repairRetryInput, watchPlanner } from './stage-choice.mjs';
 import { editPlayerMessage, historyVersion, playerWords } from './floor-history.mjs';
 import { createPlayerPersona } from './player-persona.mjs';
 import { bindHandheldViewport, isPhoneBrowser } from './manosaba-viewport.js';
@@ -229,7 +229,8 @@ export function startLocalRenderer(createService,adapter) {
         ...(retry && user && direction && {retryUser:user,retryInput:direction}),
         scene:writerScene(requestScene(view),direction)};
       const host=context();
-      host.setExtensionPrompt('manosaba-current-floor',visibleWriterContext(view,dual,direction,host),0,0,false,0);
+      writer.instructions=visibleWriterContext(view,dual,direction,host);
+      host.setExtensionPrompt('manosaba-current-floor',writer.instructions,0,0,false,0);
     },
     clearWriter: () => {writer=undefined;context().setExtensionPrompt('manosaba-current-floor','',0,0,false,0);},
   };
@@ -255,8 +256,7 @@ export function startLocalRenderer(createService,adapter) {
     if(optionalPages?.size)return fitWriterLore(context(),scan,{...writer,optionalPages});
   });
   if(eventTypes.CHAT_COMPLETION_PROMPT_READY)eventSource.on(eventTypes.CHAT_COMPLETION_PROMPT_READY, data=>{
-    if(bookRequest(data))return;
-    if(!data?.dryRun && sameRoom(writer?.scope,room())){
+    if(sameRoom(writer?.scope,room()) && ownsWriterPrompt(data,writer.instructions)){
       projectSetting(data?.chat,writer.scene);
       dedupeExchanges(data?.chat,writer.notes && [...writer.notes.values()]);
       if(writer.retryUser && writer.retryUser===messages.findLast(m=>m.is_user && !m.is_system))
@@ -276,8 +276,13 @@ export function startLocalRenderer(createService,adapter) {
     updateInvestigationHint?.();
     if (mounted) scheduleScene(mountedRoom);
   }
+  let planner,lastWaitPhase;
   function pushWaitState(detail) {
-    mounted?.contentWindow?.dispatchEvent(new CustomEvent('manosaba:wait-state', { detail }));
+    if(lastWaitPhase!==detail.phase){
+      lastWaitPhase=detail.phase;
+      planner?.refresh();
+    }
+    mounted?.contentWindow?.dispatchEvent(new CustomEvent('manosaba:wait-state', { detail:planner?.decorate(detail) ?? detail }));
   }
   const stageWindow = () => mounted?.contentDocument?.querySelector('#ma-stage[src],#ma-stage[srcdoc]')?.contentWindow;
   const replies = installReplyNodes({
@@ -296,8 +301,14 @@ export function startLocalRenderer(createService,adapter) {
       return result;
     },
   };
+  planner=watchPlanner({
+    root:chat,context,active:()=>!!mounted && sameRoom(mountedRoom,room()) && replies.waitState().phase==='writing',
+    changed:()=>pushWaitState(replies.waitState()),
+    warn:text=>window.toastr?.warning(text,'魔裁百破',{timeOut:15000}),
+  });
   window.manosabaWait = {
-    state: () => room() ? replies.waitState() : { phase: 'idle' },
+    state: () => room() ? planner.decorate(replies.waitState()) : { phase: 'idle' },
+    stopPlanner: () => planner.stop(),
     cancelArrange: () => room() ? replies.cancelArrange() : false,
   };
   window.manosabaCloseChat = scope => {
@@ -314,7 +325,7 @@ export function startLocalRenderer(createService,adapter) {
   const storyFloor = message => isStoryMessage(message) && completedText(message.mes,message.is_user);
   const currentVersion = historyVersion;
   const format = (message,text) => message.is_user
-    ? (text===message.mes ? playerWords(message) : text) : floorTranscript(text);
+    ? playerWords(message,text) : floorTranscript(text);
   const rerunnable = (index,message) => index===messages.length-1 && !message.is_user && !message.is_system &&
     message.extra?.manosabaReplyNode?.baseline?.investigationMode!=='skip' &&
     getOverswipeBehavior(index,message)===OVERSWIPE_BEHAVIOR.REGENERATE;
@@ -489,13 +500,13 @@ export function startLocalRenderer(createService,adapter) {
   const portableBlock = /<!--manosaba-portable-stage-->[\s\S]*?<!--\/manosaba-portable-stage-->\s*/g;
   const legacyPortableBlock = /```html\s*<body>[\s\S]*?manosaba\.stage\.v1[\s\S]*?```\s*/g;
   messageFormatter?.addHook((text, message) => {
-    if (message.isSystem || message.isUser || message.isReasoning || !ownsOpening()) return text;
+    if (message.isUser || message.isReasoning || !ownsOpening()) return text;
     if (Number(message.messageId) === 0) {
       if (portableBlock.test(text)) return text.replace(portableBlock, '');
       if (legacyPortableBlock.test(text)) return text.replace(legacyPortableBlock, '') || opening;
       return text;
     }
-    return floorTranscript(text);
+    return message.isSystem ? text : floorTranscript(text);
   }, { stage: messageFormatter?.stage.AFTER_REGEX });
 
   for (const name of ['APP_READY', 'CHAT_CHANGED', 'MORE_MESSAGES_LOADED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED']) {

@@ -1,3 +1,5 @@
+import {playerTextWithoutPlan} from './manosaba-ai-protocol.js';
+
 // A cancelled overswipe can leave the cursor just beyond the persisted takes.
 // Display a matching take without changing ST's cursor during generation.
 export function historyVersion(message) {
@@ -10,10 +12,12 @@ export function historyVersion(message) {
 
 // Ordinary player prose also lives in Izumi's envelope. This is a display
 // rule only. Never interpret a historical note as a fresh stage command.
-export function playerWords(message) {
+export function playerWords(message,raw=message.mes) {
+  if(!message.is_user)return raw;
+  const shown=playerTextWithoutPlan(raw);
   const advice=message.extra?.izumi_advice;
-  return message.is_user && advice?.version===1 && advice.replacementText===message.mes &&
-    typeof advice.text==='string' && advice.text.trim() ? advice.text : message.mes;
+  return raw===message.mes && advice?.version===1 && advice.replacementText===shown &&
+    typeof advice.text==='string' && advice.text.trim() ? playerTextWithoutPlan(advice.text) : shown;
 }
 
 function cleanExtra(extra) {

@@ -31,7 +31,7 @@ import {verdictMap,bondMap} from './manosaba-verdict-map.js';
 import {isPreventedCase} from './manosaba-prison-model.js';
 
 import {arrivalRoom,entranceRoom,visitShot,scenes,sceneAliases,music,musicAliases,ambient,sfx,sfxAliases,cg,tricks,expressions} from './manosaba-ai-vocabulary.js';
-import {actorNames,actorId,isPlayerSpeaker,floorProse,floorSettlementTags,mieParallelCuts,mieSceneText,progressReport,parseStageRow,playBlock,proseDialogue,validSpeaker,periods,personalEvents,resolveTrialEvidence,trialCaseName,trialProofQuestion,testimonyTerms,trialEvidenceRequest} from './manosaba-ai-protocol.js';
+import {playerTextWithoutPlan,actorNames,actorId,isPlayerSpeaker,floorProse,floorSettlementTags,mieParallelCuts,mieSceneText,progressReport,parseStageRow,playBlock,proseDialogue,validSpeaker,periods,personalEvents,resolveTrialEvidence,trialCaseName,trialProofQuestion,testimonyTerms,trialEvidenceRequest} from './manosaba-ai-protocol.js';
 import {FloorStaging,reactionKeys} from './manosaba-ai-staging.js';
 import {gestures,reenactments,replayAsset,trialCases} from './manosaba-ai-direction-data.js';
 import {coverFace,coverFrame,defaultFrame,frameForHand,hasCover,hasWholePortrait,wholeFace,wholeFrame} from './manosaba-ai-faces.js';
@@ -529,6 +529,11 @@ function investigationBriefRows(rows,dossier){
 // Produce the same compiled command shape as an authored Naninovel track, with local text IDs.
 // No model text is interpolated into an expression, filename, HTML, resource URL or jump target.
 export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpening,legacyOpening,faceCues}={}){
+  // Old receipts can predate projection in the live host. Never rewrite a stored floor.
+  if(floor?.playerTurn?.text){
+    const text=playerTextWithoutPlan(floor.playerTurn.text);
+    if(text!==floor.playerTurn.text)floor={...floor,playerTurn:{...floor.playerTurn,text}};
+  }
   const {body,main,source,recoveredTemplate,alignMie,oldBody}=blocks(floor),path='AI/'+nodeId;
   const commands=[],textMap=Object.create(null),lines=[],choices=[],warnings=[];
   const pages=[];
@@ -1172,9 +1177,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   // the corrected reading on new replies so an old save keeps its page IDs.
   const turn=statementTurn || caseOpening?.dinnerThenRest ? undefined : floor?.playerTurn;
   const cuts=legacy || sweep?[]:mieParallelCuts(main,playerName);
-  const plan=floorDialogue({body,main,prose,turn,name:playerName,legacy,faceCues,numberRows:cuts.length>0,dailyDialogue,
-    writerDialogue:caseOpening?.writerDialogue===true || (!caseOpening && !legacyOpening && !legacy),
-    mixedDialogue:caseOpening?.mixedDialogue===true});
+  const plan=floorDialogue({body,main,prose,turn,name:playerName,legacy,faceCues,numberRows:cuts.length>0,dailyDialogue});
   if(sweep){
     // The skip has a real previous page for rewind, but opens at the receipt.
     // A brief can contribute words only, never commands, score tags or a verdict.

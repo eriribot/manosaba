@@ -13,8 +13,8 @@
     "url": "https://github.com/eriribot/manosaba.git",
     "branch": "main",
     "version": "2.26.3",
-    "revision": 22,
-    "sha256": "87e7f1490dbb27fa31da503d058543e6cb8f99ebe46efb78b01dbca7fe07ad2b",
-    "planSha256": "3896c4b9c1c211cf92bae428399512f2f4d871e5d3721d289199300e3d97f551"
+    "revision": 23,
+    "sha256": "c7cf4228b67775f19a6396e227574bfc00974e75fca2ffcd4eec703beb2cb4b0",
+    "planSha256": "c3c643e7a763b9ec98feaa4f9c712da842d4a029df32191151b61c99216e2b7c"
   }
 }

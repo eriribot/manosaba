@@ -339,6 +339,24 @@
 <script>
 (() => {
   const transport = window.frameElement?.msbStage;
+  // Some renderers execute the portable greeting as an extra iframe. Only
+  // retire our own fallback inside floor zero, never another plugin's frame.
+  const wrapper=window.frameElement;
+  const greeting=wrapper?.closest?.('#chat .mes[mesid="0"]');
+  if(!transport && wrapper?.tagName==='IFRAME' && greeting){
+    const chat=greeting.closest('#chat');
+    const docked=()=>chat.hasAttribute('data-manosaba-stage') &&
+      chat.nextElementSibling?.id==='manosaba-local-stage';
+    if(docked())return;
+    const watch=new MutationObserver(()=>{
+      if(!docked())return;
+      watch.disconnect();
+      window.location.replace('about:blank');
+    });
+    watch.observe(chat,{attributes:true,attributeFilter:['data-manosaba-stage']});
+    if(chat.parentElement)watch.observe(chat.parentElement,{childList:true});
+    window.addEventListener('pagehide',()=>watch.disconnect(),{once:true});
+  }
   if (!transport && window.parent.__TAURITAVERN__) {
     document.querySelector('#ma-status').textContent='请启用酒馆助手和本卡脚本，打开「安装与资源」。';
     return;
@@ -450,6 +468,8 @@
     const total = state.startedAt && state.phaseStartedAt - state.startedAt >= 1000 ? ' · 总计 ' + clock : '';
     const floorTag = Number.isInteger(state.floorIndex) ? '第 ' + state.floorIndex + ' 楼 · ' : '';
     if (state.phase === 'writing') {
+      if (state.plannerPending) return {label:'小白X 规划待确认',
+        meta:'停止后关闭「剧情规划」重试',mini:'小白X 待确认'};
       const chars = state.streamedChars > 0 ? ' · 已生成 ' + state.streamedChars + ' 字' : '';
       return { label: '正在构思剧情正文…', meta: clock + chars, mini: '生文中 ' + clock };
     }
@@ -472,6 +492,8 @@
     waitMeta.textContent = copy.meta;
     waitMini.textContent = copy.mini;
     waitFill.style.width = Math.round(waitProgress(waitState, now)) + '%';
+    const cancelTitle=waitState.plannerPending?'停止生成':'跳过编排';
+    if(waitCancel.textContent!==cancelTitle)waitCancel.textContent=cancelTitle;
     waitCancel.hidden = !waitState.canCancel;
     const restoringFloor=ledger.open && working && waitState.floorIndex===picked?.index;
     skipRestoreDirector.hidden=!(restoringFloor && waitState.phase==='directing' && waitState.canCancel);
@@ -570,6 +592,7 @@
       dualApi: Boolean(next.dualApi ?? waitState.dualApi),
       floorIndex: Number.isInteger(next.floorIndex) ? next.floorIndex : waitState.floorIndex,
       nodeId: next.nodeId,
+      plannerPending: phase==='writing' && !!next.plannerPending,
       canCancel: Boolean(next.canCancel),
     };
     if (waitOverlay.hidden) {
@@ -592,7 +615,10 @@
   waitCancel.addEventListener('click', () => {
     if (!window.getManosabaSession()) return;
     waitCancel.disabled = true;
-    try { window.parent.manosabaWait?.cancelArrange?.(); }
+    try {
+      if(waitState.plannerPending)window.parent.manosabaWait?.stopPlanner?.();
+      else window.parent.manosabaWait?.cancelArrange?.();
+    }
     finally { setTimeout(() => { waitCancel.disabled = false; }, 600); }
   });
   window.addEventListener('manosaba:wait-state', event => applyWaitState(event.detail));
