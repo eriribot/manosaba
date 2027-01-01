@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const exists=p=>lstat(p).catch(e=>{if(e.code!=='ENOENT')throw e;return null;});
-const pin='c3c643e7a763b9ec98feaa4f9c712da842d4a029df32191151b61c99216e2b7c';
+const pin='7b2d5a3be884bdd89747b7c8beb00f3c79b9942e6f358390b722056687b8bc47';
 async function install() {
   const [mode,...extraArgs]=process.argv.slice(2);
   if(extraArgs.length || ![undefined,'--linux','--docker'].includes(mode))throw Error('请使用安装面板中完整的命令。');

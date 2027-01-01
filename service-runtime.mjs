@@ -113,8 +113,12 @@ export async function init(router, hostContext, {requireHost, installation, andr
   router.get('/setup', async (req, res) => {
     if (!loggedIn(req)) return res.sendStatus(401);
     const manager = isManager(req);
+    // Progress is polled while thousands of files are changing. Do not scan
+    // editions, storage, voices or remote updates on the installer's hot path.
+    if (req.query?.progress==='1' && transfer.busy()) {
+      return res.set('Cache-Control','no-store').json({...report(),manager,busy:true,job:transfer.state(),serverTime:Date.now()});
+    }
     if (req.query?.check === '1' && !transfer.busy()) await check();
-    const job = transfer.state();
     const edMeta = await installedEdition(currentEdition,currentLib) || getEdition('720');
     const editions = await buildEditionsStatus();
     const remoteResult = await fetchRemoteManifest({cachedOnly:req.query?.check !== '1'});
@@ -171,7 +175,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
       download: manager && Boolean(dlSource.url),
       downloadSourceMode: dlSource.mode,
       updates,
-      job,
+      job: transfer.state(),
     });
   });
 

@@ -81,7 +81,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       }
       & h2 {font:700 20px/1.3 var(--serif);letter-spacing:.055em;color:var(--ruby)}
       & p {font:inherit;white-space:pre-line}
-      & .ms-info {font-size:13px;text-wrap:balance;color:#563b3d;white-space:pre-line;max-width:100%;user-select:text}
+      & .ms-info {font-size:13px;text-wrap:balance;color:#563b3d;white-space:pre-line;max-width:100%;overflow-wrap:anywhere;user-select:text;font-variant-numeric:tabular-nums}
       & .ms-command {
         display:block;margin-top:9px;padding:11px 13px;background:#180e13a6;border-left:3px solid #c48077;
         color:#fff4dc;text-align:left;font:13px/1.6 Consolas,monospace;white-space:pre-wrap;
@@ -811,6 +811,46 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     timer = win.setTimeout(() => { if (dialog && id === serial && active()) void check(true, false); }, 850);
   }
 
+  function showProgress(job = {}, serverTime) {
+    job=job || {};
+    const {phase,total,done=0,speed=0,attempt=0}=job;
+    const volume=job.partTotal>1?'（第 '+job.partIndex+'/'+job.partTotal+' 卷）':'';
+    const title=({transfer:'正在下载/传输',verify:'正在核对 SHA-256',index:'正在读取资源目录',
+      scan:'正在检查已有文件',extract:'正在安装',retry:'准备重试',finalize:'正在核对安装结果',
+      activate:'正在加载资源'})[phase] || '正在准备';
+    const hints=[];
+    if(phase==='transfer'){
+      if(job.offset>0)hints.push('从 '+fmt(job.offset)+' 续传');
+      if(job.parallel)hints.push('双路下载');
+      if(speed>0)hints.push(speed<1e6?Math.round(speed/1000)+' KB/s':fmt(speed)+'/s');
+      if(total>done)hints.push('还剩 '+fmt(total-done));
+    }
+    if(phase==='verify')hints.push(job.cached?'正在复用本地暂存包':'正在核对已保存的文件');
+    if(job.cached && phase==='scan')hints.push('正在复核上一卷，无需重复下载');
+    if(phase==='retry')hints.push('第 '+attempt+' / '+job.maxRetries+' 次重试');
+    if(phase==='transfer' && serverTime-job.updatedAt>8000)hints.push('等待数据，断线后将自动重试');
+    else if(job.reason && (phase==='retry' || phase==='transfer'))hints.push(job.reason);
+    present(title+volume,hints.join(' · ') || '任务在酒馆主机上进行，关闭面板后仍会继续。');
+    if(hints.length>1){
+      note.replaceChildren();
+      for(const [i,hint] of hints.entries()){
+        if(i)note.append(' · ');
+        el(note,'span',hint).style.display='inline-block';
+      }
+    }
+    const bytes=phase==='transfer' || phase==='verify' && total>1;
+    const numeric=total>0 && (phase!=='verify'||bytes);
+    bar.hidden=false;
+    let result='';
+    if(numeric){
+      bar.max=total;bar.value=done;
+      const count=bytes?fmt(done)+' / '+fmt(total):done+' / '+total+' 项';
+      result=Math.floor(100*done/total)+'%　'+count;
+    }else bar.removeAttribute('value');
+    bar.setAttribute('aria-label',title+volume);
+    details.textContent=[result,job.file].filter(Boolean).join('\n');
+  }
+
   async function submit(from, file, options = {}) {
     if (!active()) return;
     const id = ++serial; busy = true;
@@ -1422,6 +1462,8 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       const btn = action(buttons, label, () => openChangelog(s));
       btn.className = 'ms-cover-link';
       if (unread) el(btn, 'span', null, 'ms-dot');
+    } else if (s.manager && !s.ready && s.updates) {
+      action(buttons,'检查程序更新',recheckUpdates).className='ms-cover-link';
     } else if (s.development && s.ready) {
       action(buttons,'检查更新',recheckUpdates).className='ms-cover-link';
     }
@@ -1461,7 +1503,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       const request = p => win.fetch(base + p, {
         credentials: 'same-origin', cache: 'no-store', redirect: 'manual', signal: win.AbortSignal.timeout(15000),
       });
-      const status = await request('setup' + (deep ? '?check=1' : ''));
+      const status = await request('setup' + (deep ? '?check=1' : '?progress=1'));
       if (id !== serial || !active()) return;
       let s = await status.json().catch(() => null);
       if (status.status === 404) {
@@ -1494,24 +1536,14 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       }
       if (id !== serial || !active()) return;
 
-      if (s.ready && s.updates) {
+      if (s.ready && !s.busy && s.updates) {
         const notes=await playerNotes(s.updates);
         if (id!==serial || !active()) return;
         s.updates={...s.updates,changelog:notes};
       }
       if (dialog && !s.busy) dialog.toggleAttribute('data-art', Boolean(s.ready));
       if (s.busy) {
-        const job = s.job;
-        const partTag = job?.partTotal > 1 ? `（第 ${job.partIndex}/${job.partTotal} 卷）` : '';
-        const phase = ({transfer: '正在下载/传输', verify: '正在核对 SHA-256', extract: '正在安装'}[job?.phase] || '正在准备') + partTag;
-        present(phase, '安装在酒馆主机上进行。关闭面板不会停止后台任务。');
-        if (job?.total > 0) {
-          bar.hidden = false; bar.max = job.total; bar.value = job.done;
-          details.textContent = job.phase === 'transfer'
-            ? (job.done / 1e6).toFixed(1) + ' / ' + (job.total / 1e6).toFixed(1) + ' MB' + (job.file ? '\n' + job.file : '')
-            : job.phase === 'extract' ? job.done + ' / ' + job.total + ' 个文件'
-              : '正在核对 SHA-256' + (job.file ? '\n' + job.file : '');
-        }
+        showProgress(s.job,s.serverTime);
         later(id); return;
       }
 

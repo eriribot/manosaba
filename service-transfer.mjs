@@ -3,6 +3,7 @@ import {mkdir, readFile, rename, unlink, writeFile} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import {
   library as defaultLibrary, root as defaultRoot, lock, release, marker, entry, fileState, fileDigest,
@@ -11,7 +12,22 @@ import {
   patchMarker, diskFreeBytes, cleanOrphanTemps, readMediaConfig, mergeRemotePatches, getLocalChangelog,
 } from './service-media.mjs';
 
-async function openPack(file, requireHost, expectedMeta) {
+const unchanged = (a,b) => a?.isFile() && b?.isFile() &&
+  a.dev===b.dev && a.ino===b.ino && a.size===b.size && a.mtimeMs===b.mtimeMs && a.ctimeMs===b.ctimeMs;
+
+// Only reuse a check made on this file in the same installation. Nothing
+// received from the browser, or cached across invocations, is a receipt.
+async function verifyDisk(file, before, total, progress, signal) {
+  progress({phase:'verify',done:0,total});
+  const sha = await fileDigest(file,done=>{
+    signal?.throwIfAborted();
+    progress({phase:'verify',done,total});
+  });
+  if(!unchanged(before,await entry(file)))throw Error('核对期间文件发生变化，请等写入结束后再试。');
+  return sha;
+}
+
+async function openPack(file, requireHost, expectedMeta, progress=()=>{}, verified) {
   const stat = await entry(file);
   let candidate = expectedMeta || null;
   if (!candidate) {
@@ -23,9 +39,12 @@ async function openPack(file, requireHost, expectedMeta) {
       }
     }
   }
-  if (!stat?.isFile() || !candidate || stat.size !== candidate.bytes || await fileDigest(file) !== candidate.sha256) {
-    throw Error('这个资源包未通过版本和 SHA-256 核对。请使用本版配套资源。');
+  if (!stat?.isFile() || !candidate || stat.size !== candidate.bytes ||
+      (!(verified?.sha===candidate.sha256 && unchanged(verified.stat,stat)) &&
+      await verifyDisk(file,stat,candidate.bytes,progress) !== candidate.sha256)) {
+    throw Error((expectedMeta?.name || '这个资源包')+' 未通过版本和 SHA-256 核对。请确认下载已完成，只重新获取不符的文件。');
   }
+  progress({phase:'index'});
   const yauzl = requireHost('yauzl');
   const zip = await new Promise((ok, fail) => yauzl.open(file,
     {lazyEntries: true, autoClose: false}, (e, z) => e ? fail(e) : ok(z)));
@@ -61,7 +80,9 @@ async function openPack(file, requireHost, expectedMeta) {
 
 async function extract(pack, destRoot, name, sha) {
   const dest = path.join(destRoot, name);
-  await mkdir(path.dirname(dest), {recursive: true});
+  const dir=path.dirname(dest), dirs=pack.dirs??=new Map();
+  if(!dirs.has(dir))dirs.set(dir,mkdir(dir,{recursive:true}));
+  await dirs.get(dir);
   const temp = dest + '.tmp-' + randomUUID();
   try {
     const hash = createHash('sha256');
@@ -69,9 +90,26 @@ async function extract(pack, destRoot, name, sha) {
     await pipeline(await pack.open(name), tap, createWriteStream(temp));
     if (hash.digest('hex') !== sha) throw Error('解压校验失败 ' + name);
     await rename(temp, dest);
-  } finally {
-    await unlink(temp).catch(e => { if (e.code !== 'ENOENT') throw e; });
+  } catch(error) {
+    await unlink(temp).catch(()=>{});
+    throw error;
   }
+}
+
+// Drain in-flight work before closing a ZIP or reporting an error. Never queue
+// thousands of inflate streams, particularly on Termux / Luker.
+const lanes = process.platform==='android' || process.platform==='ios' ||
+  process.env.TERMUX_VERSION || process.env.PREFIX?.includes('com.termux/') ? 2 : 4;
+async function eachLimited(items, visit, count=lanes) {
+  let cursor=0, failure;
+  async function worker(){
+    while(!failure && cursor<items.length){
+      const i=cursor++;
+      try { await visit(items[i],i); } catch(e) { failure??=e; }
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(count,items.length)},worker));
+  if(failure)throw failure;
 }
 
 async function prepare(pack, destRoot, apply, progress, {
@@ -85,7 +123,10 @@ async function prepare(pack, destRoot, apply, progress, {
   const pending = [];
   const skippedModified = [];
   const conflictBackupDir = backupRoot ? path.join(backupRoot, 'media-conflict-' + new Date().toISOString().replace(/[:.]/g, '-')) : null;
-  for (const [file, sha] of pack.files) {
+  const total = totalCount ?? pack.files.size;
+  let scanned=0;
+  progress({phase:'scan',done:baseOffset,total});
+  await eachLimited([...pack.files],async ([file,sha])=>{
     const present = await fileState(file, destRoot);
     if (!present) {
       pending.push([file, sha, null]);
@@ -97,22 +138,23 @@ async function prepare(pack, destRoot, apply, progress, {
         skippedModified.push(file);
       }
     }
-  }
-  const total = totalCount ?? pack.files.size;
+    if(++scanned%32===0 || scanned===pack.files.size)progress({phase:'scan',done:baseOffset+scanned,total});
+  });
   const alreadyDone = baseOffset + (pack.files.size - pending.length);
   progress({phase: 'extract', done: alreadyDone, total});
   if (!apply) return {skippedModified};
-  for (const [i, [file, sha, existingPath]] of pending.entries()) {
+  let completed=0;
+  await eachLimited(pending,async ([file,sha,existingPath])=>{
     if (existingPath && conflictBackupDir) {
       const bk = path.join(conflictBackupDir, file);
       await mkdir(path.dirname(bk), {recursive: true});
       await writeFile(bk, await readFile(existingPath));
     }
     await extract(pack, destRoot, file, sha);
-    if ((i + 1) % 20 === 0 || i + 1 === pending.length) {
-      progress({phase: 'extract', done: alreadyDone + i + 1, total});
+    if (++completed % 10 === 0 || completed === pending.length) {
+      progress({phase: 'extract', done: alreadyDone + completed, total});
     }
-  }
+  });
   if (writeMarker && !sameMarker) {
     const tmp = mPath + '.tmp-' + randomUUID();
     await writeFile(tmp, pack.raw);
@@ -122,8 +164,7 @@ async function prepare(pack, destRoot, apply, progress, {
 }
 
 export async function installMedia(file, requireHost, apply = true, progress = () => {}) {
-  progress({phase: 'verify', done: 0, total: 1});
-  const pack = await openPack(file, requireHost);
+  const pack = await openPack(file, requireHost, undefined, progress);
   const targetRoot = pack.decoded.edition
     ? path.join(await resolveLibrary(), pack.decoded.edition.baseId)
     : defaultRoot;
@@ -332,64 +373,188 @@ export function resolvePartUrl(baseValue, filename, isSingle = false) {
   return new URL(filename, baseStr);
 }
 
-async function streamToFile(input, part, offset, expectedBytes, progress, signal, extra = {}) {
+function transferMeter(progress, total, offset, extra) {
+  let sample=Date.now(), base=offset, speed=0;
+  return done=>{
+    const now=Date.now(), span=now-sample;
+    if(span>=450){
+      const rate=(done-base)*1000/span;
+      speed=Math.round(speed ? speed*.6+rate*.4 : rate);
+      sample=now; base=done;
+    }
+    progress({phase:'transfer',done,total,speed,offset,...extra});
+  };
+}
+
+async function streamToFile(input, part, offset, expectedBytes, progress, signal, extra = {}, hash) {
   let received = offset;
+  const report=transferMeter(progress,expectedBytes,offset,extra);
+  report(offset);
   const meter = new Transform({transform(buf, _encoding, done) {
     received += buf.length;
-    progress({phase: 'transfer', done: received, total: expectedBytes, ...extra});
+    if(received>expectedBytes)return done(Error('返回的文件超过本版大小。'));
+    hash?.update(buf);
+    report(received);
     done(null, buf);
   }});
-  const sink = createWriteStream(part, {flags: offset ? 'a' : 'w'});
+  const sink = createWriteStream(part, {flags: offset ? 'a' : 'w',highWaterMark:512*1024});
   await pipeline(input, meter, sink, {signal});
   return received;
 }
 
-// 支持 302 重定向、Range 断点续传、断流自动退避重试（最多 3 次）与最终 SHA-256 核对。
-export async function downloadFile(urlObj, partPath, expectedBytes, expectedSha, progress, signal, extra = {}) {
-  const maxRetries = 3;
-  let lastErr;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (signal?.aborted) throw signal.reason || Error('下载已取消');
-    try {
-      const existing = await entry(partPath);
-      let offset = existing?.isFile() && existing.size < expectedBytes ? existing.size : 0;
-      if (existing?.isFile() && existing.size === expectedBytes) {
-        if (!expectedSha || await fileDigest(partPath) === expectedSha) return partPath;
-        await unlink(partPath).catch(() => {});
-        offset = 0;
+const rangeError = () => Object.assign(Error('下载源返回的分段位置不符，改为整卷重试。'),{badRange:true});
+async function fetchSpan(url, start, end, total, bounded, signal) {
+  const headers={'Accept-Encoding':'identity'};
+  if(start || bounded)headers.Range='bytes='+start+'-'+(bounded?end:'');
+  const r=await fetch(url,{redirect:'follow',signal,headers});
+  const length=r.headers.get('content-length');
+  const encoding=r.headers.get('content-encoding');
+  // Check every offset and total before opening the destination for append.
+  // A 200 is allowed only as a full restart. Never join it to a partial file.
+  if(r.status===416 || (r.status===206 &&
+      (r.headers.get('content-range')?.trim().toLowerCase()!=='bytes '+start+'-'+end+'/'+total ||
+       length!==null && Number(length)!==end-start+1)))throw rangeError();
+  if(![200,206].includes(r.status) || !r.body)throw Error('下载失败，HTTP '+r.status);
+  if(encoding && encoding.toLowerCase()!=='identity')throw rangeError();
+  if(r.status===200 && (r.headers.has('content-range') || length!==null && Number(length)!==total))throw rangeError();
+  return r;
+}
+
+// Two in-flight ranges, bounded RAM, contiguous writes. No sparse or
+// preallocated .part ever looks complete after a crash. Reuse the CDN redirect
+// only inside this request; a retry resolves a fresh URL.
+const spanBytes=8*1024*1024;
+async function* orderedSpans(first,start,total,signal,touch,report){
+  let received=start;
+  async function* readSpan(pos, response) {
+    const end=Math.min(total,pos+spanBytes)-1;
+    const r=response || await fetchSpan(first.url,pos,end,total,true,signal);
+    if(r.status!==206)throw rangeError();
+    let filled=0;
+    for await(const chunk of r.body){
+      touch();
+      filled+=chunk.length;
+      if(filled>end-pos+1)throw rangeError();
+      received+=chunk.length;
+      report(received);
+      yield chunk;
+    }
+    if(filled!==end-pos+1)throw Error('分段传输中断');
+  }
+  async function bufferSpan(pos){
+    const block=Buffer.allocUnsafe(Math.min(spanBytes,total-pos));
+    let filled=0;
+    for await(const chunk of readSpan(pos)){
+      block.set(chunk,filled);
+      filled+=chunk.length;
+    }
+    return block;
+  }
+  const queue=[];
+  let next=start+spanBytes;
+  function schedule(){
+    if(next>=total)return;
+    const part=bufferSpan(next);
+    // A later request may fail while the earlier one is still being read.
+    part.catch(()=>{});
+    queue.push(part);
+    next+=spanBytes;
+  }
+  schedule();
+  // Persist the first prefix right away even on a very slow connection.
+  yield* readSpan(start,first);
+  while(queue.length){
+    schedule();
+    yield await queue.shift();
+  }
+}
+
+async function receive(url, file, offset, total, progress, signal, extra, parallel, idleMs, hash){
+  const abort=new AbortController();
+  const cancel=()=>abort.abort(signal.reason);
+  signal?.addEventListener('abort',cancel,{once:true});
+  // Per idle interval, never a deadline for the entire archive.
+  const timer=setTimeout(()=>abort.abort(Error('下载长时间未收到数据')),idleMs);
+  const touch=()=>timer.refresh();
+  try{
+    signal?.throwIfAborted();
+    const end=parallel?Math.min(total,offset+spanBytes)-1:total-1;
+    const r=await fetchSpan(url,offset,end,total,parallel,abort.signal);
+    touch();
+    const multi=parallel && r.status===206;
+    const meta={...extra,parallel:multi};
+    if(r.status===200 && offset){
+      meta.reason='下载源不支持续传，已改为从头下载这一卷。';
+      offset=0;
+    }
+    async function* single(){
+      for await(const chunk of r.body){ touch(); yield chunk; }
+    }
+    const input=multi?orderedSpans(r,offset,total,abort.signal,touch,
+      transferMeter(progress,total,offset,meta)):single();
+    const received=await streamToFile(input,file,offset,total,multi?()=>{}:progress,abort.signal,meta,hash);
+    if(received!==total)throw Error('下载不完整（'+received+' / '+total+' 字节）');
+  }catch(error){
+    if(abort.signal.aborted)throw abort.signal.reason;
+    throw error;
+  }finally{
+    clearTimeout(timer);
+    abort.abort();
+    signal?.removeEventListener('abort',cancel);
+  }
+}
+
+// All callers retain a full disk check. Fresh transfers additionally hash in
+// flight, so a bad response need not be reread. A resumed file includes its
+// existing prefix in the disk pass. Only this module can reuse the receipt.
+async function downloadVerified(urlObj, partPath, expectedBytes, expectedSha, progress, signal, extra={}, options={}) {
+  const maxRetries=3;
+  const url=releaseRequestUrl(urlObj,'sha256',expectedSha);
+  let restart=false,reason='',badCopies=0;
+  let parallel=Boolean(options.parallel && expectedSha && expectedBytes>=2*spanBytes);
+  for(let attempt=0; ; attempt++){
+    signal?.throwIfAborted();
+    const info={...extra,attempt,reason};
+    const tell=p=>progress({...info,...p});
+    try{
+      const existing=await entry(partPath);
+      const size=existing?.isFile()?existing.size:0;
+      let offset=!restart && size<expectedBytes?size:0;
+      if(!restart && size===expectedBytes){
+        if(!expectedSha || await verifyDisk(partPath,existing,expectedBytes,p=>tell({...p,cached:true}),signal)===expectedSha)
+          return {sha:expectedSha,stat:existing};
+        await unlink(partPath);
+        info.reason='本地暂存包核对不符，重新下载这一卷。';
       }
-      const r = await fetch(releaseRequestUrl(urlObj,'sha256',expectedSha), {
-        redirect: 'follow',
-        signal,
-        headers: {'Accept-Encoding': 'identity', ...(offset && {Range: 'bytes=' + offset + '-'})},
-      });
-      if (!r.ok || !r.body) {
-        const isGh404 = r.status === 404 && String(urlObj.hostname || '').includes('github.com');
-        throw Error(isGh404
-          ? '下载失败：HTTP 404（若仓库当前处于私有测试阶段，请等待开放公开或先使用本地压缩包导入）'
-          : '下载失败：HTTP ' + r.status);
+      const multi=parallel && expectedBytes-offset>=2*spanBytes;
+      tell({phase:'transfer',done:offset,total:expectedBytes,offset,parallel:multi});
+      const live=expectedSha && !offset ? createHash('sha256'):null;
+      await receive(url,partPath,offset,expectedBytes,progress,signal,info,multi,options.idleMs??45000,live);
+      const stat=await entry(partPath);
+      if(!stat?.isFile() || stat.size!==expectedBytes)throw Error('落盘大小不符，请检查剩余空间。');
+      if(expectedSha && ((live && live.digest('hex')!==expectedSha) ||
+          await verifyDisk(partPath,stat,expectedBytes,tell,signal)!==expectedSha)){
+        await unlink(partPath);
+        badCopies++;
+        throw Object.assign(Error('SHA-256 核对不符，已丢弃损坏的暂存包。'),{badCopy:true});
       }
-      if (r.status !== 206) offset = 0;
-      const received = await streamToFile(r.body, partPath, offset, expectedBytes, progress, signal, extra);
-      if (received !== expectedBytes) {
-        throw Error('下载不完整（' + received + ' / ' + expectedBytes + ' 字节）');
-      }
-      if (expectedSha) {
-        progress({phase: 'verify', done: 0, total: 1, ...extra});
-        const actual = await fileDigest(partPath);
-        if (actual !== expectedSha) {
-          await unlink(partPath).catch(() => {});
-          throw Error('下载文件 SHA-256 校验失败，已清理坏包并准备重试。');
-        }
-      }
-      return partPath;
-    } catch (err) {
-      lastErr = err;
-      if (signal?.aborted || attempt === maxRetries) break;
-      await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
+      return {sha:expectedSha,stat};
+    }catch(err){
+      if(signal?.aborted)throw signal.reason || err;
+      if(['ENOSPC','EACCES','EPERM','EROFS','EDQUOT','EISDIR'].includes(err.code))throw err;
+      if(attempt>=maxRetries || badCopies>=2)throw Error((extra.file?extra.file+' · ':'')+(err.message || '下载失败，请重试。'));
+      restart=Boolean(err.badRange || err.badCopy);
+      reason=err.badRange || err.badCopy ? err.message : '传输中断，将从已保存的位置重试。';
+      parallel=false;
+      tell({phase:'retry',reason,attempt:attempt+1,maxRetries});
+      await delay(600*(attempt+1),undefined,{signal});
     }
   }
-  throw Error(lastErr?.message || '下载失败，请重试续传。');
+}
+
+export async function downloadFile(urlObj, partPath, expectedBytes, expectedSha, progress, signal, extra={}, options={}) {
+  await downloadVerified(urlObj,partPath,expectedBytes,expectedSha,progress,signal,extra,options);
+  return partPath;
 }
 
 async function checkDiskBudget(dir, requiredBytes, label) {
@@ -413,8 +578,27 @@ export function advertisedEdition(id,manifest){
 
 export function transfers(requireHost, activate) {
   let current = null, last = null;
-  const progress = value => { last = value; };
-  const abort = () => { if (last?.phase === 'transfer') current?.abort(); };
+  const progress = value => { last = {...value,updatedAt:Date.now()}; };
+  const abort = () => { if (['transfer','retry'].includes(last?.phase)) current?.abort(); };
+
+  // Keep the first volume's pinned inventory instead of another gigabyte of
+  // compressed data. It is never an activation marker. Revalidate on retry.
+  async function installedPart(lib,destRoot,part) {
+    const index=path.join(lib,'.'+part.sha256+'.part-index');
+    const file=await entry(index);
+    if(!file?.isFile() || file.size>8*1024*1024)return;
+    const bytes=await readFile(index);
+    if(createHash('sha256').update(bytes).digest('hex')!==part.indexSha256)return;
+    const {files}=decodeInventory(bytes);
+    let valid=true,done=0;
+    await eachLimited([...files],async ([name,sha])=>{
+      if(!valid)return;
+      const existing=await fileState(name,destRoot);
+      if(!existing || await fileDigest(existing)!==sha)valid=false;
+      if(++done%16===0)progress({phase:'scan',done,total:files.size,file:part.name,cached:true});
+    });
+    if(valid)return files;
+  }
 
   async function installEditionParts(editionId, kind, sourceUrl, inputStream, signal, lib) {
     let ed = getEdition(editionId);
@@ -435,9 +619,27 @@ export function transfers(requireHost, activate) {
     await mkdir(lib, {recursive: true});
     await cleanOrphanTemps(lib);
 
-    const maxPart = Math.max(...ed.parts.map(p => p.bytes));
+    const mergedFiles = {};
+    let extractedOffset = 0, firstPart=0;
+    const staged=p=>path.join(lib,'.'+p.sha256+'.part');
+    const completed=ed.parts.slice(0,-1).map(p=>staged(p)+'-index');
+    if(kind==='download'){
+      for(const part of ed.parts.slice(0,-1)){
+        const previous=await installedPart(lib,destRoot,part);
+        if(!previous)break;
+        for(const [name,sha] of previous)mergedFiles[name]=sha;
+        extractedOffset+=previous.size;
+        firstPart++;
+      }
+    }
+    const pending=ed.parts.slice(firstPart);
+    const maxPart = Math.max(...pending.map(p => p.bytes));
     if (kind === 'download') {
-      await checkDiskBudget(lib, ed.totalBytes + maxPart, ed.label);
+      const sizes=await Promise.all(pending.map(async part=>{
+        const info=await entry(staged(part));
+        return info?.isFile() && info.size<=part.bytes ? part.bytes-info.size : part.bytes;
+      }));
+      await checkDiskBudget(lib, pending.reduce((n,p)=>n+p.bytes,0)+Math.max(...sizes), ed.label);
     } else if (kind === 'upload') {
       await checkDiskBudget(lib, ed.totalBytes + maxPart, ed.label);
     } else {
@@ -445,13 +647,11 @@ export function transfers(requireHost, activate) {
     }
 
     let singleIndex;
-    const mergedFiles = {};
-    let extractedOffset = 0;
-
-    for (let i = 0; i < ed.parts.length; i++) {
+    for (let i = firstPart; i < ed.parts.length; i++) {
       const partMeta = ed.parts[i];
       const extra = {edition: editionId, partIndex: i + 1, partTotal: ed.parts.length, file: partMeta.name};
-      let zipPath, removeAfter = false;
+      const report=p=>progress({...p,...extra});
+      let zipPath, verified;
       try {
         if (kind === 'local') {
           zipPath = path.join(downloadsDir, partMeta.name);
@@ -462,24 +662,21 @@ export function transfers(requireHost, activate) {
           const resolved = await resolveDownloadSource(sourceUrl);
           const urlObj = resolved.url && resolvePartUrl(resolved.url.href, partMeta.name, ed.parts.length === 1);
           if (!urlObj) throw Error('未配置资源下载地址，或地址不是有效的 HTTP(S) 链接。');
-          zipPath = path.join(lib, '.' + partMeta.sha256 + '.part');
-          progress({phase: 'transfer', done: 0, total: partMeta.bytes, ...extra});
-          await downloadFile(urlObj, zipPath, partMeta.bytes, partMeta.sha256, progress, signal, extra);
-          // 下载中断保留已收的数据。只在整卷校验成功后进入解压、清理流程。
-          removeAfter = true;
+          zipPath = staged(partMeta);
+          const parallel=resolved.mode==='default' && urlObj.origin==='https://github.com' &&
+            process.env.MANOSABA_DOWNLOAD_LANES!=='1';
+          verified=await downloadVerified(urlObj,zipPath,partMeta.bytes,partMeta.sha256,progress,signal,extra,{parallel});
         } else if (kind === 'upload') {
           if (ed.parts.length > 1) throw Error('多卷资源请使用下载目录导入或远端 URL 下载。');
           zipPath = path.join(lib, '.' + randomUUID() + '.part');
-          removeAfter = true;
           await streamToFile(inputStream, zipPath, 0, partMeta.bytes, progress, signal, extra);
         } else {
           throw Error('未知来源：' + kind);
         }
 
-        progress({phase: 'verify', done: 0, total: 1, ...extra});
-        const pack = await openPack(zipPath, requireHost, partMeta);
+        const pack = await openPack(zipPath, requireHost, partMeta,report,verified);
         try {
-          await prepare(pack, destRoot, true, p => progress({...p, ...extra}), {
+          await prepare(pack, destRoot, true, report, {
             writeMarker: false,
             baseOffset: extractedOffset,
             totalCount: ed.count,
@@ -488,15 +685,31 @@ export function transfers(requireHost, activate) {
           if (ed.parts.length === 1) singleIndex = pack.raw;
           else for (const [f, s] of pack.files) mergedFiles[f] = s;
           extractedOffset += pack.files.size;
+          if(kind==='download' && i<ed.parts.length-1) {
+            const temp=completed[i]+'.tmp-'+randomUUID();
+            try{
+              await writeFile(temp,pack.raw,{flag:'wx'});
+              await rename(temp,completed[i]);
+            }catch(error){
+              await unlink(temp).catch(()=>{});
+              throw error;
+            }
+          }
         } finally {
           pack.close();
         }
+        if(kind==='download' && i<ed.parts.length-1)await unlink(zipPath).catch(()=>{});
+      } catch(error) {
+        error.message='第 '+(i+1)+'/'+ed.parts.length+' 卷 · '+(error.message.includes(partMeta.name)?'':partMeta.name+' · ')+error.message;
+        throw error;
       } finally {
-        // 边下边解边删：当前卷解压完立刻删临时包，避免双卷同时占手机空间
-        if (removeAfter && zipPath) await unlink(zipPath).catch(() => {});
+        // Uploads have a browser-owned original. Validated downloads stay on
+        // disk until installation succeeds, including the final inventory.
+        if (kind==='upload' && zipPath) await unlink(zipPath).catch(() => {});
       }
     }
 
+    progress({phase:'finalize',edition:editionId});
     const sortedFiles = Object.fromEntries(Object.entries(mergedFiles).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
     const combinedJson = singleIndex ?? JSON.stringify({
       format: 'manosaba-media/2',
@@ -514,7 +727,7 @@ export function transfers(requireHost, activate) {
     const check = await inspectEdition(editionId, {lib});
     if (!check.ready) throw Error('资源安装后仍不完整，请重试。');
     await setActiveEdition(editionId, lib);
-    return check;
+    return kind==='download' ? [...completed,staged(ed.parts.at(-1))] : [];
   }
 
   async function installPatches(kind, sourceUrl, activeProfile, signal, lib) {
@@ -526,7 +739,7 @@ export function transfers(requireHost, activate) {
       const p = patches[i];
       const destDir = path.join(pRoot, p.id);
       const extra = {target: 'patches', partIndex: i + 1, partTotal: patches.length, file: p.name};
-      let zipPath, removeAfter = false;
+      let zipPath, verified, removeAfter = false;
       try {
         if (kind === 'local') {
           zipPath = path.join(downloadsDir, p.name);
@@ -536,15 +749,15 @@ export function transfers(requireHost, activate) {
           const urlObj = resolved.url && resolvePartUrl(resolved.url.href, p.name, false);
           if (!urlObj) throw Error('未配置补丁下载地址。');
           zipPath = path.join(lib, '.' + p.sha256 + '.part');
-          await downloadFile(urlObj, zipPath, p.bytes, p.sha256, progress, signal, extra);
-          removeAfter = true;
+          verified=await downloadVerified(urlObj,zipPath,p.bytes,p.sha256,progress,signal,extra);
         }
-        const pack = await openPack(zipPath, requireHost, p);
+        const pack = await openPack(zipPath,requireHost,p,pr=>progress({...pr,...extra}),verified);
         try {
           await prepare(pack, destDir, true, pr => progress({...pr, ...extra}), {
             writeMarker: true,
             markerName: patchMarker,
           });
+          removeAfter = kind==='download';
         } finally {
           pack.close();
         }
@@ -588,10 +801,11 @@ export function transfers(requireHost, activate) {
   async function run(kind, input, options = {}) {
     if (current) throw Error('正在安装。');
     const token = current = new AbortController();
-    const lib = await resolveLibrary();
+    progress({phase:'prepare'});
     const target = options.target || 'edition';
     const editionId = options.edition || '720';
     try {
+      const lib = await resolveLibrary();
       if (target === 'patches') {
         await installPatches(kind, typeof input === 'string' ? input : '', editionId, token.signal, lib);
         await activate(undefined);
@@ -599,9 +813,11 @@ export function transfers(requireHost, activate) {
         await installVoices(typeof input === 'string' ? input : '', options.voiceScope || 'all', token.signal, lib);
         await activate(undefined);
       } else {
-        await installEditionParts(editionId, kind, typeof input === 'string' ? input : '',
+        const cleanup=await installEditionParts(editionId, kind, typeof input === 'string' ? input : '',
           typeof input === 'string' ? null : input, token.signal, lib);
+        progress({phase:'activate',edition:editionId});
         await activate(editionId);
+        for(const file of cleanup)await unlink(file).catch(()=>{});
       }
       progress({phase: 'ready', done: (getEdition(editionId) || release).count, total: (getEdition(editionId) || release).count});
     } catch (err) {

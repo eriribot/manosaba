@@ -34,9 +34,15 @@ export const downloadsDir = path.resolve(process.env.MANOSABA_DOWNLOAD_DIR ||
 export const downloadsFile = path.join(downloadsDir, release.name);
 export const digest = b => createHash('sha256').update(b).digest('hex');
 
-export async function fileDigest(file) {
+export async function fileDigest(file, onBytes) {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  let done = 0;
+  // Large ZIPs benefit from fewer read syscalls. Keep small asset streams small.
+  for await (const chunk of createReadStream(file, onBytes ? {highWaterMark: 1024 * 1024} : {})) {
+    hash.update(chunk);
+    done += chunk.length;
+    onBytes?.(done);
+  }
   return hash.digest('hex');
 }
 
@@ -686,7 +692,8 @@ export async function storageSummary({lib, activeEdition, includeActive = false}
 export async function cleanOrphanTemps(lib) {
   const baseLib = lib || await resolveLibrary();
   // 进卡、重新检查和切换画质都可能触发扫描。清理孤立临时文件时保留可续传的当前分卷。
-  const known = [...Object.values(getEditions()).flatMap(ed => ed.parts), ...getPatches()];
+  const known = [...Object.values(getEditions()), ...Object.values(lock.previousEditions || {})]
+    .flatMap(ed => ed.parts).concat(getPatches());
   const keepParts = new Set(known.map(p => '.' + p.sha256 + '.part'));
   let freed = 0;
   const items = await readdir(baseLib, {withFileTypes: true}).catch(() => []);
