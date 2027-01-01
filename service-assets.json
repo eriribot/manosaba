@@ -1,6 +1,6 @@
 {
   "version": "2.26.3",
-  "revision": 25,
+  "revision": 26,
   "packages": [
     {
       "name": "manosaba-resources-v2.26.3-r20-720.zip",
@@ -315,6 +315,28 @@
   "manifestUrl": "https://github.com/eriribot/manosaba/releases/download/v2.26.3/release-manifest.json",
   "mirrors": [],
   "changelog": [
+    {
+      "version": "1.08",
+      "date": "2027-01-01",
+      "noticeAt": "2027-01-01T13:20:00+08:00",
+      "title": "看守交班前",
+      "journal": {
+        "kind": "major",
+        "character": "Jailer"
+      },
+      "summary": "第一卷留着，接着装。",
+      "sections": {
+        "fixed": [
+          "修复部分酒馆下载完成后一直显示「正在核对」，以及程序更新停在「校验和备份文件」的问题。",
+          "程序更新时重新检查会保留正在写入的文件。关掉面板再打开，可以继续查看同一次更新。"
+        ],
+        "improved": [
+          "程序更新分步显示下载、核对、读取和写入进度，旧服务会显示等待时间。",
+          "普通酒馆和 Luker 更新程序后请重启酒馆并刷新原聊天。保留原目录，重新选择之前的画质，完整的第一卷可以复用。安卓 TT 无需为此换卡。"
+        ]
+      },
+      "footer": "典狱长:战犯last、炫神出列"
+    },
     {
       "version": "1.07",
       "date": "2027-01-01",

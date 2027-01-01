@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {
-  announced, entry, fileDigest, mediaMember, downloadsDir, optionalDownloadError, resolveLibrary, lock,
+  announced, entry, fileDigest, zipReader, mediaMember, downloadsDir, optionalDownloadError, resolveLibrary, lock,
 } from './service-media.mjs';
 import {downloadFile, resolveDownloadSource, resolvePartUrl} from './service-transfer.mjs';
 
@@ -422,10 +422,12 @@ export async function applyServiceUpdate({
     await access(extRoot, constants.W_OK);
   }
 
+  progress?.({phase: 'locate'});
   const asset = await fetchAssetFile(serviceMeta, sourceUrl, '程序扩展', progress);
-  const yauzl = requireHost('yauzl');
+  const yauzl = zipReader(requireHost);
   let zip;
   try {
+    progress?.({phase: 'index'});
     zip = await new Promise((ok, fail) => yauzl.open(asset.filePath,
       {lazyEntries: true, autoClose: false}, (e, z) => e ? fail(e) : ok(z)));
     const entries = new Map();
@@ -464,7 +466,9 @@ export async function applyServiceUpdate({
     let backendChanged = false;
     let backupDir = null;
 
+    let compared = 0;
     for (const [rawRelPath, item] of entries) {
+      progress?.({phase: 'apply', done: compared++, total: entries.size});
       if (isBlockedServiceMember(rawRelPath)) continue;
       if (legacy && (lukerSkipFiles.has(rawRelPath) || rawRelPath === 'preview/js/package.json')) {
         continue;
@@ -514,6 +518,7 @@ export async function applyServiceUpdate({
     let extensionSynced = false;
     const extInstaller = path.join(absRoot, 'resource/rolecard/install-extension.mjs');
     if (syncExtension && profile && (await entry(extInstaller))?.isFile()) {
+      progress?.({phase: 'sync'});
       if (isLuker) {
         // iOS 没有独立的 node 命令。按安装器内容更新模块缓存，资源每次重新读取。
         const url = pathToFileURL(extInstaller);

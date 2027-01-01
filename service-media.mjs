@@ -1,6 +1,7 @@
 // 资源库路径、多档位清单（720 / full）、增量补丁 Overlay、独立语音目录与安全存储清理。
 import {createHash} from 'node:crypto';
-import {createReadStream} from 'node:fs';
+import {createReadStream, existsSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {readdir, readFile, rmdir, lstat, stat, statfs, unlink, writeFile, mkdir, rename} from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
@@ -8,6 +9,11 @@ import {fileURLToPath} from 'node:url';
 
 export const lock = JSON.parse(await readFile(new URL('service-assets.json', import.meta.url), 'utf8'));
 export const release = lock.packages[0];
+// 老酒馆的 yauzl 3.2.1 在部分 Node 版本会读不到 deflate 文件的结束事件。
+// 使用随包锁定的副本。源码运行及注入测试仍使用宿主的加载器。
+const zipPackage = new URL('./luker/node_modules/yauzl/package.json', import.meta.url);
+const bundledZip = existsSync(zipPackage) ? createRequire(zipPackage)('./index.js') : null;
+export const zipReader = requireHost => bundledZip || requireHost('yauzl');
 const windows = process.platform === 'win32';
 const termux = Boolean(process.env.TERMUX_VERSION || process.env.PREFIX?.includes('com.termux/'));
 const defaultBase = windows

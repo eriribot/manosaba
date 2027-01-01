@@ -27,6 +27,7 @@ const isManager = req => Boolean(loggedIn(req) && req.user?.profile?.admin === t
 export async function init(router, hostContext, {requireHost, installation, androidLuker}) {
   let state = {ready: false, code: 'checking'};
   let active = false, checking = null;
+  let writing = false, programUpdate = null;
   let mediaContext = {mediaRoot: null, overlayRoots: [], tombstones: new Set(), voiceDirs: []};
   let currentLib = await resolveLibrary();
   let currentVoicesRoot = await resolveVoicesRoot(currentLib);
@@ -113,12 +114,16 @@ export async function init(router, hostContext, {requireHost, installation, andr
   router.get('/setup', async (req, res) => {
     if (!loggedIn(req)) return res.sendStatus(401);
     const manager = isManager(req);
+    if (req.query?.progress === 'program' && manager) {
+      return res.set('Cache-Control', 'no-store').json({...report(), manager, programUpdate, serverTime: Date.now()});
+    }
     // Progress is polled while thousands of files are changing. Do not scan
     // editions, storage, voices or remote updates on the installer's hot path.
     if (req.query?.progress==='1' && transfer.busy()) {
       return res.set('Cache-Control','no-store').json({...report(),manager,busy:true,job:transfer.state(),serverTime:Date.now()});
     }
-    if (req.query?.check === '1' && !transfer.busy()) await check();
+    // A deep check can unlink .update.part files. Only collect status while a writer owns the library.
+    if (req.query?.check === '1' && !writing && !transfer.busy()) await check();
     const edMeta = await installedEdition(currentEdition,currentLib) || getEdition('720');
     const editions = await buildEditionsStatus();
     const remoteResult = await fetchRemoteManifest({cachedOnly:req.query?.check !== '1'});
@@ -143,6 +148,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
       ...report(),
       manager,
       busy: transfer.busy(),
+      programUpdate: manager ? programUpdate : undefined,
       location: manager ? displayBaseLocation(currentLib, currentEdition, edMeta) : undefined,
       libraryPath: manager ? currentLib : undefined,
       locationLockedByEnv: Boolean(process.env.MANOSABA_MEDIA_HOME),
@@ -185,17 +191,31 @@ export async function init(router, hostContext, {requireHost, installation, andr
     next();
   });
 
-  function authorized(req, res, continuation = false) {
+  function authorized(req, res, personal = false) {
     if (!loggedIn(req)) { res.sendStatus(401); return false; }
-    if (!isManager(req)) {
+    if (!personal && !isManager(req)) {
       res.status(403).json({error: 'forbidden', message: '需要酒馆管理员权限才能修改主机共享资源或程序。'});
       return false;
     }
-    if (transfer.busy() && !continuation) {
-      res.status(409).json({error: 'busy', message: '已有安装任务正在进行'});
-      return false;
-    }
     return true;
+  }
+
+  // Take the slot before the first await. Media transfers keep their own lock
+  // after /start returns. Upload continuation and read-only status stay available.
+  function registerWrite(route, handler, {personal = false} = {}) {
+    router.post(route, async (req, res) => {
+      if (!authorized(req, res, personal)) return;
+      if (writing || transfer.busy()) {
+        return res.status(409).json({error: 'busy', message: '已有安装或更新任务正在进行，请等待完成。'});
+      }
+      writing = true;
+      try {
+        if (checking) await checking;
+        return await handler(req, res);
+      } finally {
+        writing = false;
+      }
+    });
   }
 
   let upload;
@@ -206,8 +226,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
     session.timer.unref();
   }
 
-  router.post('/media/start', async (req, res) => {
-    if (!authorized(req, res)) return;
+  registerWrite('/media/start', async (req, res) => {
     const kind = req.body?.from;
     if (!['local', 'download', 'upload'].includes(kind)) {
       return res.status(400).json({error: 'source', message: '未知的安装来源'});
@@ -242,7 +261,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
   });
 
   router.post('/media/file', async (req, res) => {
-    if (!authorized(req, res, true)) return;
+    if (!authorized(req, res)) return;
     const session = upload;
     if (!req.is('application/octet-stream') || !session || session.writing || session.stream.destroyed ||
       req.get('X-Manosaba-Upload') !== session.id || session.offset >= session.total) {
@@ -268,8 +287,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
     } finally { session.writing = false; }
   });
 
-  router.post('/media/location', async (req, res) => {
-    if (!authorized(req, res)) return;
+  registerWrite('/media/location', async (req, res) => {
     try {
       const targetPath = req.body?.path;
       const saved = await validateAndSaveLocation(targetPath);
@@ -314,9 +332,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
   });
 
   // 个人世界书只写当前登录账号的 directories.worlds；元数据一律来自服务端权威清单。
-  router.post('/media/update-worldbook', async (req, res) => {
-    if (!loggedIn(req)) return res.sendStatus(401);
-    if (transfer.busy()) return res.status(409).json({error: 'busy', message: '已有安装任务正在进行'});
+  registerWrite('/media/update-worldbook', async (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const manager = isManager(req);
@@ -336,11 +352,15 @@ export async function init(router, hostContext, {requireHost, installation, andr
     } catch (err) {
       res.status(400).json({error: 'worldbook_update_failed', message: err.message});
     }
-  });
+  }, {personal: true});
 
   // 共享程序与服务自更新：强制管理员，serviceRoot 与 serviceMeta 一律由服务端权威确定。
-  router.post('/media/update-service', async (req, res) => {
-    if (!authorized(req, res)) return;
+  registerWrite('/media/update-service', async (req, res) => {
+    const startedAt = Date.now();
+    const progress = ({phase, done, total}) => {
+      programUpdate = {phase, done, total, startedAt, updatedAt: Date.now()};
+    };
+    progress({phase: 'manifest'});
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const url = typeof body.url === 'string' ? body.url.trim() : undefined;
@@ -351,6 +371,7 @@ export async function init(router, hostContext, {requireHost, installation, andr
         installation,
         userDirs: req.user.directories,
         serviceMeta: svcMeta,
+        progress,
         sourceUrl: url,
         requireHost,
         syncExtension: body.syncExtension !== false,
@@ -358,11 +379,12 @@ export async function init(router, hostContext, {requireHost, installation, andr
       res.set('Cache-Control', 'no-store').json(result);
     } catch (err) {
       res.status(400).json({error: 'service_update_failed', message: err.message});
+    } finally {
+      programUpdate = null;
     }
   });
 
-  router.post('/media/cleanup', async (req, res) => {
-    if (!authorized(req, res)) return;
+  registerWrite('/media/cleanup', async (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const result = await pruneMedia({

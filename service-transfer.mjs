@@ -6,7 +6,7 @@ import {pipeline} from 'node:stream/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import {
-  library as defaultLibrary, root as defaultRoot, lock, release, marker, entry, fileState, fileDigest,
+  library as defaultLibrary, root as defaultRoot, lock, release, zipReader, marker, entry, fileState, fileDigest,
   inspectMedia, inspectEdition, decodeInventory, decodePatchInventory, downloadsFile, downloadsDir,
   resolveLibrary, resolveVoicesRoot, getEdition, previousEdition, inspectPatches, announced, getVoicesCatalog, setActiveEdition,
   patchMarker, diskFreeBytes, cleanOrphanTemps, readMediaConfig, mergeRemotePatches, getLocalChangelog,
@@ -45,7 +45,7 @@ async function openPack(file, requireHost, expectedMeta, progress=()=>{}, verifi
     throw Error((expectedMeta?.name || '这个资源包')+' 未通过版本和 SHA-256 核对。请确认下载已完成，只重新获取不符的文件。');
   }
   progress({phase:'index'});
-  const yauzl = requireHost('yauzl');
+  const yauzl = zipReader(requireHost);
   const zip = await new Promise((ok, fail) => yauzl.open(file,
     {lazyEntries: true, autoClose: false}, (e, z) => e ? fail(e) : ok(z)));
   try {

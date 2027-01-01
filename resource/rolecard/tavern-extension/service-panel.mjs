@@ -1147,22 +1147,75 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     }
   }
 
+  // Both the chat and Git installer can open this panel on the same page.
+  // Reattach to their original POST instead of deep-checking a legacy host.
+  const programRequest = Symbol.for('manosaba.programUpdate');
+  async function requestProgram() {
+    const headers = new win.Headers(getHeaders());
+    headers.set('Content-Type', 'application/json');
+    const r = await win.fetch(base + 'media/update-service', {
+      method:'POST', headers, body:'{}', credentials:'same-origin', redirect:'error',
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(data.message || '程序更新失败');
+    return data;
+  }
+
+  function renderProgram(job, seconds) {
+    const stages = {
+      manifest: '正在读取更新清单', locate: '正在查找并核对程序包',
+      transfer: job?.total && job.done === job.total ? '程序包已收齐，等待传输结束' : '正在下载程序包',
+      retry: '网络连接中断，正在重试', verify: '正在核对程序包',
+      index: '正在读取程序包目录', apply: '正在比较、备份和写入文件', sync: '正在更新账号前端',
+    };
+    const amount = !job?.total ? '' : job.phase === 'apply'
+      ? ' · ' + job.done + ' / ' + job.total
+      : ' · ' + fmt(job.done) + ' / ' + fmt(job.total);
+    note.textContent = (stages[job?.phase] || '等待酒馆返回更新结果') + amount;
+    details.textContent = (seconds > 0 ? '已等待 ' + seconds + ' 秒。' : '') +
+      (job ? '请保持酒馆运行。' : '暂时没有分步进度，请勿重复更新、重启或清理缓存。');
+  }
+
+  function followProgram(request, id) {
+    const visible = () => id === serial && active() && dialog && win[programRequest] === request;
+    timer = win.setTimeout(async () => {
+      if (!visible()) return;
+      let job;
+      if (!request.legacy) {
+        try {
+          const r = await win.fetch(base + 'setup?progress=program', {
+            credentials:'same-origin', cache:'no-store', redirect:'error', signal:win.AbortSignal.timeout(4000),
+          });
+          const s = r.ok && await r.json();
+          if (s?.plugin === 'manosaba') {
+            job = s.programUpdate;
+            request.legacy = !Object.hasOwn(s, 'programUpdate');
+          }
+        } catch { /* A status timeout does not cancel the update. */ }
+      }
+      if (!visible()) return;
+      request.lastJob = job;
+      renderProgram(job, Math.floor((Date.now() - request.start) / 1000));
+      followProgram(request, id);
+    }, request.legacy ? 3000 : 900);
+  }
+
   async function runServiceUpdate() {
     if (!active()) return;
     const id = ++serial; busy = true;
-    present('正在更新程序', '正在校验和备份文件…');
+    win.clearTimeout(timer);
+    present('正在更新程序', '正在准备程序包，请保持酒馆运行…');
+    const resumed = win[programRequest];
+    const request = win[programRequest] ??= {
+      start: Date.now(),
+      result: requestProgram().finally(() => { delete win[programRequest]; }),
+    };
+    if (resumed) renderProgram(request.lastJob, Math.floor((Date.now() - request.start) / 1000));
+    followProgram(request, id);
     try {
-      const headers = new win.Headers(getHeaders());
-      headers.set('Content-Type', 'application/json');
-      const r = await win.fetch(base + 'media/update-service', {
-        method: 'POST', headers,
-        body: '{}',
-        credentials: 'same-origin', redirect: 'error',
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw Error(data.message || '程序更新失败');
-      busy = false;
+      const data = await request.result;
       if (id === serial && active()) {
+        busy = false;
         if (data.extensionSynced !== true) {
           present('账号前端未更新', '请检查账号扩展目录与配套程序包后重试。' +
             (data.restartRequired ? '服务端文件已改变，仍需重启酒馆。' : ''));
@@ -1539,6 +1592,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     const item = current();
     if (!item) { selected = null; close(); return; }
     selected = item.id;
+    if (win[programRequest]) return show ? runServiceUpdate() : undefined;
     const id = ++serial;
     win.clearTimeout(timer);
     if (show && !dialog) present('正在检查', '正在确认酒馆服务和资源…');
@@ -1579,6 +1633,12 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       }
       if (id !== serial || !active()) return;
 
+      if (s.manager && s.programUpdate) {
+        if (!show) return;
+        present('正在更新程序', '');
+        renderProgram(s.programUpdate, Math.max(0, Math.floor(((s.serverTime || Date.now()) - s.programUpdate.startedAt) / 1000)));
+        later(id); return;
+      }
       if (s.ready && !s.busy && s.updates) {
         const notes=await playerNotes(s.updates);
         if (id!==serial || !active()) return;
