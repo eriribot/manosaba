@@ -1,5 +1,7 @@
 # 魔裁百破 · 安装说明
 
+[下载安装图解（PDF · 1.07）](https://github.com/eriribot/manosaba/releases/download/v2.26.3/manosaba-install-guide-1.07.pdf)　·　按设备选择安装步骤，含升级、读档和故障排查。
+
 ## 安卓 TauriTavern 2.5.1
 
 1. 安装并启用[酒馆助手](https://github.com/N0VI028/JS-Slash-Runner)。导入 1.05 或更新的「魔裁百破.png」原图。打开单人聊天，信任来源后启用本卡正则和脚本。

@@ -1,4 +1,7 @@
 // 原生账号扩展与卡内首次安装脚本共用的资源面板（支持 720p / WebP 满血双卷、增量补丁、独立语音与安全清理）。
+import {bindPanelTouch} from './release-notice.mjs';
+
+export function panelSource(){return bindPanelTouch.toString()+'\n'+createServicePanel.toString();}
 export function createServicePanel(win, current, getHeaders, pinned = '', localNotes = null, desktop = null) {
   const doc = win.document, base = '/api/plugins/manosaba/';
   let journalSize;
@@ -17,15 +20,39 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
   };
   const fmt = b => b == null ? '未知' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
 
+  // Watch only a known host task. Reopening, changing chat or disposal invalidates the poll.
+  const chat=()=>doc.getElementById('manosaba-local-stage')?.dataset.chatId;
+  function watchClosedJob(id,room=chat(),failures=0) {
+    const watching=()=>id===serial && !dialog && active() && chat()===room;
+    if(!watching() || !win.toastr)return;
+    timer=win.setTimeout(async()=>{
+      if(!watching())return;
+      try{
+        const res=await win.fetch(base+'setup?progress=1',{credentials:'same-origin',cache:'no-store',
+          redirect:'error',signal:win.AbortSignal.timeout(15000)});
+        if(!res.ok)throw Error();
+        const status=await res.json();
+        if(!watching() || status.plugin!=='manosaba')return;
+        if(status.busy){watchClosedJob(id,room);return;}
+        const ok=status.job?.phase==='ready' && status.ready;
+        if(!ok && status.job?.phase!=='error')return;
+        const notify=ok?win.toastr.success:win.toastr.warning;
+        notify?.(ok?'资源安装完成，点此查看。':'安装未完成，点此查看原因。','魔裁百破',
+          {timeOut:8000,escapeHtml:true,onclick:()=>{if(watching())void refresh();}});
+      }catch{if(failures<2)watchClosedJob(id,room,failures+1);}
+    },3000);
+  }
   function close() {
+    const watching=dialog?.hasAttribute('data-progress');
     journalSize?.disconnect();
     serial++;
     win.clearTimeout(timer);
     if (href) win.URL.revokeObjectURL(href);
     href = null; dialog?.remove(); dialog = null; busy = false;
+    if(watching)watchClosedJob(serial);
   }
   function active() { return Boolean(selected && current()?.id === selected); }
-  // 卡内首次运行时还没有扩展样式或资源。构建器只嵌入此函数，样式与弹窗同生共灭。
+  // 卡内首次运行时还没有扩展样式或资源。构建器嵌入面板和触摸处理，样式与弹窗同生共灭。
   function panelStyle() {
     const ui = base + 'resource/RepoPublic/';
     return `
@@ -98,6 +125,11 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
         cursor:pointer;touch-action:manipulation;font:600 14px/1.35 system-ui,sans-serif;text-decoration:none;
         text-align:center;box-shadow:inset 0 0 0 2px #23191b;white-space:normal;
       }
+      & .ms-guide {
+        color:#691d31!important;font:600 14px/1.4 var(--serif);letter-spacing:.06em;
+        background:transparent;box-shadow:none;border:0;text-decoration:underline;text-underline-offset:4px;
+      }
+      & .ms-guide::before {content:'↓';margin-right:6px}
       & .ms-actions button {color:#43272b!important;border-color:#785453;box-shadow:none;background:#fff3e436}
       & .ms-actions .ms-main {
         background:var(--brush,linear-gradient(108deg,#4e1d2a,#89253d 55%,#541524)) center/100% 100% no-repeat;
@@ -176,7 +208,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     }
     @media (max-height:510px),(max-width:510px) {
       #manosaba-service-panel {
-        & .ms-cover {gap:6px;padding:18px 16px}
+        & .ms-cover {gap:6px;padding:18px 16px;justify-content:flex-start}
         & .ms-pages:has(.ms-extra:not(:empty)) .ms-cover:has(.ms-actions button + button) .ms-seal {display:none}
         & .ms-cover p {font-size:13px}
         & .ms-actions button {padding-inline:10px}
@@ -302,6 +334,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       & .mj-date {margin-left:auto;white-space:nowrap;font:400 1.27cqi/1.5 var(--serif);letter-spacing:.03em;color:#d9c6bb}
       & .mj-reader {position:relative;flex:1;min-height:0}
       & .mj-article {height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding-right:1.18cqi;scrollbar-width:none}
+      & .mj-footer {border-top:1px solid #bd96766b;padding:1em 0 .5em;margin-top:1em;color:#ecc9a2;text-align:right;font-weight:600}
       & .mj-article::-webkit-scrollbar {display:none}
       & .mj-reader[data-more] .mj-article {
         mask-image:linear-gradient(to bottom,transparent 0,black var(--start),black calc(100% - var(--end)),transparent 100%);
@@ -523,10 +556,11 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     b.addEventListener('click', event => { if (active() && !busy) void work(event); });
     return b;
   }
-  function present(title, text) {
+  function present(title, text, progress = false) {
     if (!dialog) {
       dialog = el(doc.body, 'dialog');
       dialog.id = 'manosaba-service-panel';
+      bindPanelTouch(dialog);
       dialog.setAttribute('aria-label', '魔裁百破 · 安装与资源');
       el(dialog, 'style', panelStyle());
       const pages = el(dialog, 'div', null, 'ms-pages');
@@ -546,6 +580,9 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       bar = el(cover, 'progress'); bar.hidden = true;
       details = el(cover, 'div', '', 'ms-info');
       buttons = el(cover, 'div', null, 'ms-actions');
+      const guide=el(cover,'a','下载安装图解','ms-guide');
+      guide.href='https://github.com/eriribot/manosaba/releases/download/v2.26.3/manosaba-install-guide-1.07.pdf';
+      guide.target='_blank';guide.rel='noopener noreferrer';guide.download='manosaba-install-guide-1.07.pdf';
       extraBox = el(pages, 'div', null, 'ms-extra');
       dialog.showModal();
     }
@@ -555,7 +592,8 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       dialog.setAttribute('aria-label', '魔裁百破 · 安装与资源');
       dialog.querySelector('.mj-book')?.remove();
     }
-    dialog.scrollTop = 0;
+    if(!progress || !dialog.hasAttribute('data-progress'))dialog.scrollTop=0;
+    dialog.toggleAttribute('data-progress',progress);
     heading.textContent = title;
     note.textContent = text;
     details.textContent = '';
@@ -830,7 +868,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     if(phase==='retry')hints.push('第 '+attempt+' / '+job.maxRetries+' 次重试');
     if(phase==='transfer' && serverTime-job.updatedAt>8000)hints.push('等待数据，断线后将自动重试');
     else if(job.reason && (phase==='retry' || phase==='transfer'))hints.push(job.reason);
-    present(title+volume,hints.join(' · ') || '任务在酒馆主机上进行，关闭面板后仍会继续。');
+    present(title+volume,hints.join(' · ') || '任务在酒馆主机上进行，关闭面板后仍会继续。',true);
     if(hints.length>1){
       note.replaceChildren();
       for(const [i,hint] of hints.entries()){
@@ -1276,6 +1314,9 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
         const art='CharacterPreviews/newyear-2027.jpg';
         return {name:'2027 新年合照',icon:art,art,group:true};
       }
+      if(journal?.kind==='major' && journal.character==='Jailer'){
+        return {name:'看守',icon:'UI/WitchBook/Profile_Jailer.png',art:'Characters/jailer/1.png'};
+      }
       if (journal?.kind !== 'major' || !names.has(journal.character)) return warden;
       const id = journal.character;
       const outfit=journal.outfit ?? 'regular';
@@ -1302,7 +1343,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       b.title = v.version + ' · ' + v.title;
       b.setAttribute('aria-label',b.title);
       const image = el(b,'img');
-      image.alt='';image.draggable=false;
+      image.alt=hosts[i].name;image.draggable=false;
       image.onerror=()=>fallback(i);
       image.src=base+'resource/'+hosts[i].icon;
       const label = el(b,'span',null,'mj-caption');
@@ -1312,6 +1353,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     function fallback(i) {
       if (hosts[i]===warden) return;
       hosts[i]=warden;
+      shots[i].querySelector('img').alt=warden.name;
       shots[i].querySelector('img').src=base+'resource/'+warden.icon;
       if (currentPage===i) showHost(warden);
     }
@@ -1336,6 +1378,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
         for (const text of rows) el(ul,'li',text);
       }
       if(item.restartRequired) el(article,'div','需重启酒馆','mj-info');
+      if(item.footer) el(article,'p',item.footer,'mj-footer');
       article.scrollTop=0;
       syncScroll();
       if (prev) prev.disabled=i===0;
