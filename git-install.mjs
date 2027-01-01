@@ -11,7 +11,19 @@ export function createGitInstall(win, git, windows) {
       credentials:'same-origin',cache:'no-store',redirect:'error',signal:win.AbortSignal.timeout(timeout),
       ...(data && {method:'POST',headers:{...ctx().getRequestHeaders(),'Content-Type':'application/json'},body:JSON.stringify(data)}),
     });
-    if(result.status===401 || result.status===403)fail('请使用这台酒馆的管理员账号登录后重试。');
+    if(result.status===401)fail('当前登录已失效。请刷新酒馆，登录原账号后重新检查。');
+    if(result.status===403) {
+      if(path==='/api/users/plugins/install') {
+        const error=(await result.json().catch(()=>null))?.error;
+        if(typeof error==='string' && error.startsWith('Server plugins are disabled')) {
+          fail('Luker 已关闭服务端插件。请先核对已有插件，在「后端 → 配置 → 扩展与插件」开启服务端插件，保存并重启 Luker 后重新检查。');
+        }
+        fail('Luker 拒绝安装。请在管理员面板的「后端 → 服务端插件」查看提示，再刷新酒馆重新检查。');
+      }
+      if(path==='/api/users/plugins/list')fail('Luker 拒绝读取插件列表。请刷新酒馆，并在管理员面板查看「后端 → 服务端插件」。');
+      if(path==='/api/users/config/structured/save')fail('Luker 拒绝保存开关。请用管理员面板手动设置，再重新检查。');
+      fail('酒馆拒绝了请求。请刷新页面，确认当前登录账号有管理权限后重新检查。');
+    }
     if(path==='/api/users/config/structured/save' && [404,405].includes(result.status))return null;
     if(result.status===409)fail('已存在同名目录，文件未覆盖。请先重新检查安装状态。');
     if(!result.ok)fail(data && path.endsWith('/install')
@@ -52,8 +64,12 @@ export function createGitInstall(win, git, windows) {
       const existing=state.plugins.find(p=>p.directory?.toLowerCase()==='manosaba');
       const others=state.plugins.filter(p=>p!==existing).map(p=>p.directory);
       // 2.10 的「运行时配置」只有 YAML 编辑器，不支持按字段保存。
-      const manual=/^v?2\.10\./.test(version.lukerVersion);
-      return {...who,kind:'luker',installed:!!existing,enabled:state.enabled,others,manual};
+      const lukerVersion=version.lukerVersion || version.agent?.split(':')[1] || '';
+      const manual=/^v?2\.10\./.test(lukerVersion);
+      // rc.3 起，关闭服务端插件时管理员也不能安装。已验证的旧版保留先安装再开启的顺序。
+      const legacyOrder=manual || /^v?2\.11\.0-(?:rc\.[12]|beta\.\d+)(?:\+.*)?$/.test(lukerVersion);
+      const enableFirst=!state.enabled && !existing && !legacyOrder;
+      return {...who,kind:'luker',lukerVersion,installed:!!existing,enabled:state.enabled,others,manual,enableFirst};
     }
     if(!version.agent?.startsWith('SillyTavern:'))return {kind:'remote'};
     const [major,minor,patch]=String(who.version).split('.').map(Number);
@@ -79,7 +95,7 @@ export function createGitInstall(win, git, windows) {
   async function recheck(who,active) {
     const latest=await status();
     if(!active() || latest.kind!==who.kind || latest.handle!==who.handle || latest.version!==who.version ||
-       latest.serverAdmin!==who.serverAdmin || latest.manual!==who.manual || latest.enabled!==who.enabled ||
+       latest.serverAdmin!==who.serverAdmin || latest.lukerVersion!==who.lukerVersion || latest.manual!==who.manual || latest.enabled!==who.enabled ||
        JSON.stringify(latest.others)!==JSON.stringify(who.others)) {
       fail('酒馆、角色或账号已切换，请重新检查。');
     }
@@ -87,7 +103,8 @@ export function createGitInstall(win, git, windows) {
   }
   async function enableLuker(who,active) {
     const current=await recheck(who,active);
-    if(current.kind!=='luker' || !current.installed || current.enabled!==false)fail('服务插件状态已变化，请重新检查。');
+    if(current.kind!=='luker' || current.enabled!==false || current.installed!==who.installed ||
+       (!current.installed && !current.enableFirst))fail('服务插件状态已变化，请重新检查。');
     if(current.manual)return current;
     // 只提交管理员在面板上确认的开关，旧版不读写整份配置。
     const result=await request('/api/users/config/structured/save',{changes:{enableServerPlugins:true}});
@@ -96,7 +113,7 @@ export function createGitInstall(win, git, windows) {
     if(!result?.ok || result.appliedKeys?.length!==1 || result.appliedKeys[0]!=='enableServerPlugins' ||
        result.overriddenKeys?.includes('enableServerPlugins'))fail('未能确认开关生效，请在 Luker 配置中检查服务端插件。');
     const ready=await status();
-    if(ready.kind!=='luker' || ready.handle!==who.handle || !ready.installed || !ready.enabled)
+    if(ready.kind!=='luker' || ready.handle!==who.handle || ready.installed!==who.installed || !ready.enabled)
       fail('尚未读到已开启的插件开关，请在 Luker 配置中核对并重启。');
     return ready;
   }
@@ -104,6 +121,7 @@ export function createGitInstall(win, git, windows) {
     const latest=await recheck(who,active);
     if(latest.installed) return latest;
     if(latest.kind==='luker') {
+      if(latest.enableFirst)fail('请先启用服务端插件，保存并重启 Luker 后再安装。');
       // Luker 2.11 只支持仓库默认分支。未发布、走错分支时不能把旧服务装进 plugins。
       if(git.branch!=='main')fail('Luker 的服务管理器只能安装正式主分支，请等待发布。');
       await officialRelease();

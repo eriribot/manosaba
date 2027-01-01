@@ -53,18 +53,28 @@ const readFiles = async (manifest, html, notes) => ({
 });
 
 // Luker 与命令行使用同一份文件清单、备份和原子写入逻辑。
-export async function installExtension(profile, {patchBackup = false} = {}) {
+export async function installExtension(profile, {patchBackup = false, development = false, preserveExtra = false} = {}) {
   const root = await realpath(join(profile, 'extensions'));
   const target = join(root, 'manosaba-stage');
   const manifest = await readFile(new URL('./tavern-extension/manifest.json', import.meta.url), 'utf8');
   const html = await readFile(new URL('./stage-card.html', import.meta.url), 'utf8');
-  const {changelog} = JSON.parse(await readFile(new URL('../../service-assets.json',import.meta.url),'utf8'));
-  const files = await readFiles(manifest, html, JSON.stringify({changelog}));
-  await mkdir(target, { recursive: true });
+  const {changelog,version,revision} = JSON.parse(await readFile(new URL('../../service-assets.json',import.meta.url),'utf8'));
+  const files = await readFiles(manifest, html, JSON.stringify({changelog,version,revision}));
+  if (development) {
+    const meta = JSON.parse(manifest);
+    if (!Number.isSafeInteger(revision) || revision < 0) throw Error('缺少开发工程修订号。');
+    meta.version += '+dev.r' + revision;
+    files['manifest.json'] = JSON.stringify(meta, null, 2) + '\n';
+  } else {
+    await mkdir(target, { recursive: true });
+  }
   if (await realpath(target) !== target) throw new Error('目标扩展目录指向其他位置。');
-  const obsolete = new Set(['manosaba-ai-rehearsal.js']);
+  const obsolete = new Set(development || preserveExtra ? [] : ['manosaba-ai-rehearsal.js']);
   const entries = await readdir(target, { withFileTypes: true });
   const owned = entries.some(file => file.name === 'manifest.json' && file.isFile());
+  if (development && (!owned || entries.some(file => file.name === '.git'))) {
+    throw Error('只同步已安装的非 Git 舞台。');
+  }
   if (owned) {
     const existing = JSON.parse(await readFile(join(target, 'manifest.json'), 'utf8'));
     if (existing.display_name !== JSON.parse(manifest).display_name) throw new Error('目标目录已属于其他扩展。');

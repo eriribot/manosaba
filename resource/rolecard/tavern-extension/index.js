@@ -2,7 +2,7 @@ import { bookRequest, ownsWriterPrompt, cardName, isCardOpening, isStoryMessage,
 import {serviceHost} from './host.mjs';
 import { installReplyNodes, nodeRequest } from './reply-nodes.mjs';
 import { bindInvestigationInput, createStageChoice, repairRetryInput, watchPlanner } from './stage-choice.mjs';
-import { editPlayerMessage, historyVersion, playerWords } from './floor-history.mjs';
+import { editPlayerMessage, historyVersion, playerWords, replyDraft } from './floor-history.mjs';
 import { createPlayerPersona } from './player-persona.mjs';
 import { bindHandheldViewport, isPhoneBrowser } from './manosaba-viewport.js';
 import { bindChatKeypad } from './manosaba-keypad.js';
@@ -196,6 +196,7 @@ export function startLocalRenderer(createService,adapter) {
       const legacy=directorProfiles(context()).profileId,scope=room();
       try {
         const config=await directorRequest('config',{},undefined,transport?.request);
+        if(config.provider==='profiles')return config.profileId;
         const selected=config.configured ? (config.enabled?manualDirector:'') : legacy;
         if(sameRoom(scope,room()))manualScope=selected===manualDirector?scope:undefined;
         return selected;
@@ -247,7 +248,7 @@ export function startLocalRenderer(createService,adapter) {
     if (sameRoom(room(),start) && (!pinned || pinned===writer)) {
       const pages=pinned?.scene?.timed && eventTypes.WORLDINFO_SCAN_DONE ? new Map() : undefined;
       const notes=writerLore(context(),groups,dual,pinned?.handbook,pinned?.scene,pages);
-      if(pinned)recordLoreScan(pinned,groups,pages,notes);
+      if(pinned)recordLoreScan(pinned,groups,pages,notes,context().name1);
     }
   });
   if(eventTypes.WORLDINFO_SCAN_DONE)eventSource.on(eventTypes.WORLDINFO_SCAN_DONE,scan=>{
@@ -264,12 +265,17 @@ export function startLocalRenderer(createService,adapter) {
     }
   });
   let sceneTimer;
-  function scheduleScene(scope) {
+  function scheduleScene(scope,attempt=0) {
     if (!scope || !sameRoom(scope,room())) return;
     clearTimeout(sceneTimer);
-    sceneTimer=setTimeout(()=>{
-      if (!busy() && sameRoom(scope,room())) void replies.syncVisible(scope,()=>!busy());
-    },200);
+    const timer=sceneTimer=setTimeout(async()=>{
+      const active=()=>sceneTimer===timer && sameRoom(scope,room());
+      if(!active())return;
+      const status=busy()?'retry':await replies.syncVisible(scope,()=>active() && !busy());
+      // A swipe or the final streaming event can briefly outrun its receipt.
+      // New navigation supersedes the timer, including an in-flight read.
+      if(status==='retry' && attempt<3 && active())scheduleScene(scope,attempt+1);
+    },200*(2**attempt));
   }
   function renderReplyActions() {
     mounted?.contentWindow?.dispatchEvent(new Event('manosaba:floor-history'));
@@ -434,19 +440,21 @@ export function startLocalRenderer(createService,adapter) {
       const raw=version===currentVersion(message) ? message.mes : message.swipes?.[version];
       if (version>=versions || !completedText(raw,message.is_user)) return;
       const receipt=replies.selected(index,scope,messages,version);
-      const editable=!!message.is_user && !message.is_system && version===currentVersion(message) &&
+      const editable=!!(message.is_user || receipt?.ai && receipt.confirmed) && !message.is_system && version===currentVersion(message) &&
         (!message.swipes?.length || (message.swipe_id??0)===version && message.swipes[version]===message.mes);
       return {raw,story:format(message,raw),versions,editable,replayable:!!receipt,rerunnable:rerunnable(index,message),
+        ...(editable && !message.is_user && {draft:replyDraft(raw)}),
         ...(receipt?.ai && receipt.confirmed && {performanceNode:receipt.nodeId})};
     },
     async edit(scope,index,key,change) {
       const message=floorMessage(scope,index,key);
-      if (!message?.is_user || message.is_system || busy()) return false;
+      if (!message || message.is_system || busy()) return false;
       changing=true;
       try {
         await displayNativeFloor(index);
-        return await editPlayerMessage(context(),index,message,change,
-          ()=>floorMessage(scope,index,key)===message && !locked());
+        const current=()=>floorMessage(scope,index,key)===message && !locked();
+        return message.is_user ? await editPlayerMessage(context(),index,message,change,current)
+          : await replies.editReply(index,message,change,current);
       } finally {
         changing=false;
         renderReplyActions();

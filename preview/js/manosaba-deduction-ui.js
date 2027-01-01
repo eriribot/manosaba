@@ -3,6 +3,7 @@
 import {testimonyView,deductionDraft,testimonyDraft,testimonyLimit,testimonyError} from './manosaba-deduction.js';
 import {courtStatus} from './manosaba-case-events.js';
 import {bookData} from './manosaba-trial.js';
+import {isPlayerChoice} from './manosaba-ai-protocol.js';
 
 let stylesheet,entries;
 function loadStyles(){
@@ -48,8 +49,7 @@ export function hearingActions(branch,{ai,aiBeat,finished},language='zh'){
   const verdict=statement && deductionDraft(branch,statement);
   const deduce=enabled && {id:'deduce',text:statement ? (ja?'訂正する':'修正陈述') : (ja?'結論を示す':'自主指认')};
   // Model text cannot grant an action or add alternatives to the opening.
-  const choices=opening ? [] : ai.choices.filter(text=>!/^\s*\[/.test(text) &&
-    !/^(开始质证|自主指认|修正陈述|申请裁决|调取核验后裁决|继续质证|尋問を始める|結論を示す|訂正する|判決を求める|取寄せて検証後に判決|尋問を続ける)$/u.test(text.trim()));
+  const choices=opening ? [] : ai.choices.filter(isPlayerChoice);
   const options=choices.map((text,index)=>({id:String(index),text}));
   if(opening)options.push({id:'cross',text:ja?'尋問を始める':'开始质证'});
   else {

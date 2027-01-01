@@ -4,7 +4,7 @@ import {createServicePanel} from './resource/rolecard/tavern-extension/service-p
 import {createWindowsInstall} from './windows-install.mjs';
 import {createGitInstall} from './git-install.mjs';
 
-const git={"url":"https://github.com/eriribot/manosaba.git","branch":"main","version":"2.26.3","revision":26,"sha256":"8988b552d70ba51d1ca909b0cb4aa5c74eb1e111d532479cde160039c4dbdec4","planSha256":"a3f4e9758aa7bc18bf59bea02a3dacd9f8c1f60bed5902f4d8e9aa6da0bb56b2"};
+const git={"url":"https://github.com/eriribot/manosaba.git","branch":"main","version":"2.26.3","revision":30,"sha256":"0b2a837524ae8f7f852732ba9d0031d6c1da21135f1deb017f555e77ec1028e5","planSha256":"93b3d41ad37423b3977caed97441321a65fc72ddae983b1c78ac27a7d6bcd31e"};
 const item={id:'manosaba-git-installer',data:{version:git.version,sha256:git.sha256,git}};
 let panel;
 function open() {

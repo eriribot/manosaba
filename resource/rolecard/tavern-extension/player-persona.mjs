@@ -72,11 +72,22 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
       matchesOwner(settings.persona_descriptions[id]?.[field],record);
   }
 
+  // ST's updateChatMetadata(values, false) replaces the header even for an
+  // unrelated field. A shallow merge keeps the binding and the live greeting.
+  // Reopening the same chat file keeps its integrity ID but reloads the greeting.
+  function sameSession(job,context) {
+    const live=context.chatMetadata;
+    if (!live || !sameRoom(job.record,currentRoom()) || live.integrity!==job.integrity ||
+        live.persona!==job.persona || live[field]!==job.binding) return false;
+    return live===job.metadata || (typeof job.integrity==='string' && !!job.integrity.trim() &&
+      !!job.greeting && context.chat?.[0]===job.greeting);
+  }
+
   async function activate(job,profile) {
-    const {record,metadata}=job;
+    const {record}=job;
     function check() {
       const context = getContext();
-      if (job!==pending || !sameRoom(record,currentRoom()) || context.chatMetadata!==metadata) throw stale();
+      if (job!==pending || !sameSession(job,context)) throw stale();
       return context;
     }
     host ||= await loadHost();
@@ -116,7 +127,7 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
     // both new and restored portraits. Standard ST fetches on every call.
     personas.invalidateUserAvatarsCache?.();
     const portraits=await personas.getUserAvatars(creating,avatarId);
-    check();
+    const {chatMetadata:metadata,chat}=check();
     if (!Array.isArray(portraits) || !portraits.includes(avatarId)) throw missing();
 
     const before = personas.user_avatar;
@@ -124,9 +135,11 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
     const next = {...record,avatarId};
     // Without tainted, setUserAvatar would EDIT the shared character and
     // replace its greeting on a one-message chat. Registration starts play.
-    if (check().chat?.length===1) metadata.tainted=true;
+    if (chat?.length===1) metadata.tainted=true;
     metadata[field]=next;
     metadata.persona=avatarId;
+    job.binding=next;
+    job.persona=avatarId;
     try {
       await personas.setUserAvatar(avatarId,{toastPersonaNameChange:false});
       if (check().name1!==name && personas.user_avatar===avatarId && settings.personas[avatarId]===name)
@@ -138,9 +151,10 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
       if (before && !descriptors[before]?.[field]) previous=before;
       return result;
     } catch (err) {
-      if (metadata[field]===next && metadata.persona===avatarId) {
+      const context=getContext();
+      if (job===pending && sameSession(job,context)) {
         for (const [k,v] of Object.entries(prior)) {
-          if (v===undefined) delete metadata[k]; else metadata[k]=v;
+          if (v===undefined) delete context.chatMetadata[k]; else context.chatMetadata[k]=v;
         }
       }
       throw err;
@@ -149,7 +163,7 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
 
   function start(scope,profile) {
     if (!sameRoom(scope,currentRoom())) return Promise.reject(stale());
-    const metadata=getContext().chatMetadata, saved=binding(scope);
+    const context=getContext(), metadata=context.chatMetadata, saved=binding(scope);
     if (!metadata || !scope.avatar || !scope.chatId?.trim()) return Promise.reject(stale());
     // The stage also calls ensure when mounting a saved floor. It must not
     // convert a failed restore into an implicit registration of another avatar.
@@ -161,11 +175,12 @@ export function createPlayerPersona({getContext,currentRoom,loadHost=nativePerso
     if (typeof record.profileId!=='string' || !record.profileId || typeof record.name!=='string' ||
         !record.name || record.name.length>80 || /[<>\r\n]/.test(record.name))
       return Promise.reject(new Error('请确认本局的主角姓名和档案。'));
-    if (pending?.metadata===metadata) {
+    if (pending && sameSession(pending,context)) {
       if (sameProfile(pending.record,record)) return pending.promise;
       if (!profile) return Promise.reject(stale());
     }
-    const job=pending={metadata,record};
+    const job=pending={metadata,record,integrity:metadata.integrity,greeting:context.chat?.[0],
+      persona:metadata.persona,binding:metadata[field]};
     job.promise=activate(job,profile).finally(()=>{ if (pending===job) pending=null; });
     return job.promise;
   }

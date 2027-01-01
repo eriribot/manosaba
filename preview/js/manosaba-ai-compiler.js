@@ -31,7 +31,7 @@ import {verdictMap,bondMap} from './manosaba-verdict-map.js';
 import {isPreventedCase} from './manosaba-prison-model.js';
 
 import {arrivalRoom,entranceRoom,visitShot,scenes,sceneAliases,music,musicAliases,ambient,sfx,sfxAliases,cg,tricks,expressions} from './manosaba-ai-vocabulary.js';
-import {playerTextWithoutPlan,actorNames,actorId,isPlayerSpeaker,floorProse,floorSettlementTags,mieParallelCuts,mieSceneText,progressReport,parseStageRow,playBlock,proseDialogue,validSpeaker,periods,personalEvents,resolveTrialEvidence,trialCaseName,trialProofQuestion,testimonyTerms,trialEvidenceRequest} from './manosaba-ai-protocol.js';
+import {playerTextWithoutPlan,actorNames,actorId,isPlayerSpeaker,isPlayerChoice,floorChoices,floorProse,floorSettlementTags,mieParallelCuts,mieSceneText,progressReport,parseStageRow,playBlock,proseDialogue,validSpeaker,periods,personalEvents,resolveTrialEvidence,trialCaseName,trialProofQuestion,testimonyTerms,trialEvidenceRequest} from './manosaba-ai-protocol.js';
 import {FloorStaging,reactionKeys} from './manosaba-ai-staging.js';
 import {gestures,reenactments,replayAsset,trialCases} from './manosaba-ai-direction-data.js';
 import {coverFace,coverFrame,defaultFrame,frameForHand,hasCover,hasWholePortrait,wholeFace,wholeFrame} from './manosaba-ai-faces.js';
@@ -319,13 +319,35 @@ function confirmedIdentityBeat(lines,options,playerName) {
   if (!confirmsIdentity(options.quote,options.identity,playerName)) return -1;
   return lines.findIndex(line=>!line.parallel && !line.player && line.text.trim()===options.quote);
 }
-function storyEvents(tags) {
-  const json=/<StoryEvent\s*>([\s\S]*?)<\/StoryEvent\s*>/i.exec(tags)?.[1];
-  if(!json)return [];
-  try {
-    const rows=JSON.parse(json);
-    return Array.isArray(rows) ? rows.slice(0,32).filter(row=>row && typeof row==='object') : [];
-  } catch { return []; }
+// Each block is independent. An empty or malformed block cannot consume
+// another block's changes. Old recordings keep the original first-block rule.
+function storyEvents(tags,multiple=false,warnings) {
+  const result=[],seen=new Set();
+  let invalid=0;
+  for(const [,body] of tags.matchAll(/<StoryEvent\s*>([\s\S]*?)<\/StoryEvent\s*>/giu)){
+    const json=multiple ? /^\s*\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}\s*$/iu.exec(body)?.[1] ?? body : body;
+    let rows;
+    try{rows=JSON.parse(json);}catch{if(!multiple)return [];invalid++;continue;}
+    if(!multiple)return Array.isArray(rows)?rows.slice(0,32).filter(row=>row && typeof row==='object'):[];
+    if(!Array.isArray(rows)){invalid++;continue;}
+    for(const row of rows){
+      if(typeof row?.action!=='string' || !row.action.trim())continue;
+      for(const key of ['action','id','other','level','stat'])if(typeof row[key]==='string')row[key]=row[key].trim();
+      if(row.action==='stat'){
+        if(typeof row.amount==='string' && /^[123]$/u.test(row.amount.trim()))row.amount=Number(row.amount);
+        if(!Number.isInteger(row.amount) || row.amount<1 || row.amount>3 || typeof PrisonModel.resolveStatId(row.stat ?? row.id)!=='string')continue;
+      }
+      let signature;
+      try{signature=JSON.stringify(row);}catch{continue;}
+      if(seen.has(signature))continue;
+      seen.add(signature);
+      result.push(row);
+      if(result.length>=32)break;
+    }
+    if(result.length>=32)break;
+  }
+  if(invalid)warnings?.push('有 '+invalid+' 段 StoryEvent 不是有效的 JSON 数组，已跳过这些段落。');
+  return result;
 }
 // A one-off writer assessment is scoped to one immutable reply. Symbol data
 // survives in-memory replay projections but never enters JSON saves or prompts.
@@ -424,14 +446,17 @@ function floorEvents(source, main = source, timed=false, assessment,writer) {
     if(Object.keys(options).length)events.push({action:'player_status',options});
     return true;
   };
-  const tags=floorSettlementTags(source);
-  const mainTags=main===source ? tags : floorSettlementTags(main);
-  const rows=writer ? (writer.statusRows ?? storyEvents(mainTags)) :
+  const multiple=writer?.multiple===true;
+  const mainTags=floorSettlementTags(main,multiple);
+  const tags=main===source || writer ? mainTags : floorSettlementTags(source);
+  const rows=writer ? (writer.statusRows ?? storyEvents(mainTags,multiple,writer.warnings)) :
     timed && main!==source ? [...storyEvents(mainTags),...storyEvents(tags)] : storyEvents(tags);
   const seen=new Set();
   for(const row of rows){
     if(writer && (writer.bond ? row.action!=='stat' : !['stat','reveal_identity','player_status'].includes(row.action)))continue;
-    if(timed){
+    // For the new protocol pushStat deduplicates canonical axes only after
+    // validation. An invalid first occurrence never shadows a later correction.
+    if(timed && !multiple){
       const key=row.action+'/'+(actorId(row.id) || row.stat || row.id || '');
       if(row.action==='clock' || seen.has(key))continue;
       seen.add(key);
@@ -446,6 +471,14 @@ function floorEvents(source, main = source, timed=false, assessment,writer) {
     if(row.action==='clock'&&periods.includes(row.period)){
       events.push({action:'clock',options:{period:row.period}});continue;
     }
+    if(multiple && row.action==='player_status'){
+      const prior=events.find(e=>e.action==='player_status');
+      if(prior){
+        for(const field of ['status_note','room'])if(!(field in prior.options) && typeof row[field]==='string' && row[field].trim())
+          prior.options[field]=row[field].trim().slice(0,field==='room'?60:140);
+        continue;
+      }
+    }
     if(playerEvent(row))continue;
     const id=actorId(row.id);
     if(!id||['Warden','Jailer'].includes(id)||!lookup(personalEvents,row.action))continue;
@@ -457,7 +490,7 @@ function floorEvents(source, main = source, timed=false, assessment,writer) {
     events.push({action:row.action,id,options});
   }
   const progressBlock=/<progress\s*>([\s\S]*?)<\/progress\s*>/i.exec(mainTags)?.[1];
-  if(writer && !writer.bond)events.push(...socialChanges(rows,actorId,writer.link));
+  if(writer && !writer.bond)events.push(...socialChanges(rows,actorId,writer.link,writer.dialogue));
   if(progressBlock && !writer){
     for(const m of progressBlock.matchAll(/五[维維][.。·]([^：:\s]+)\s*[:：]\s*\+?\s*(\d+)(?:\s*[（(]([^）)\n]{1,60})[）)])?/gi)){
       pushStat(m[1], Number(m[2]), (m[3] || '').trim());
@@ -766,13 +799,15 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   const currentProtocol=timed && (!statementTurn || courtReply) && floor.baseline?.socialVersion===1;
   const dailyDialogue=caseOpening?.dailyDialogue===true && !!story &&
     !activity && !statementTurn && !investigation && !deduction && !photo;
-  const writer=currentProtocol?{bond:Boolean(activity?.bond),
+  const multiple=caseOpening?.storyEventVersion===2;
+  const writer=currentProtocol?{bond:Boolean(activity?.bond),multiple,warnings,
     link:(caseOpening.relationshipVersion===1 && caseOpening.storyEventOnly || caseOpening.relationshipHistoryVersion===1) && !activity &&
       !deduction && !caseOpening.legacyJump && !floor.baseline.originalCue}:undefined;
   const playerName=floor?.playerTurn?.name || (!legacy && (profileName || floor?.baseline?.greetingPlayerName)) || undefined;
   let writerRows;
   const mainDialogue=()=>writerRows ??= floorDialogue({body:playBlock(main)?.[1],main,
     prose:floorProse(main),name:floor.playerTurn?.name || profileName,legacy:false}).rows;
+  if(writer && multiple)writer.dialogue=mainDialogue;
   // Only old Mie saves used the status summary. New replies, including
   // swipes of those saves, use exactly the same writer events as Izumi.
   if(writer && !caseOpening.storyEventOnly && !writer.bond && !floor.baseline.originalCue && /<status(?=[\s>])/iu.test(main)){
@@ -786,7 +821,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   }
   // The stage owns the exhibits, hearing and verdict. A valid player's
   // statement may earn a response, but cannot supply the response itself.
-  const changes=courtReply ? socialChanges(storyEvents(floorSettlementTags(main)),actorId,true)
+  const changes=courtReply ? socialChanges(storyEvents(floorSettlementTags(main,multiple),multiple,warnings),actorId,true,writer?.dialogue)
       .filter(row=>row.axis==='trust' || row.axis==='affection') :
     timed && !statementTurn && !sweep?floorEvents(activity?.bond?main:source,main,true,growth,writer):[];
   const reader=changes.some(e=>e.axis)?socialReader(mainDialogue(),actorId):undefined;
@@ -1167,6 +1202,15 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   }
   emit('HideActors',{ActorIds:['MainBackground-Overlay']});
   const baseline=floor?.baseline;
+  // Both the original play block and the writer's prose must respect
+  // turns where the stage supplies its own controls or the scene is over.
+  const allowChoices=!statementTurn && !deduction && !sweep && !activity?.bond && !baseline?.originalCue &&
+    !baseline?.testimonyContext && !baseline?.deductionContext && !baseline?.investigationBrief &&
+    !baseline?.caseCanOpen && baseline?.casePhase!=='裁决尾声' &&
+    !(baseline?.caseMode==='查证' && ['搜查','召集','候庭'].includes(baseline.casePhase));
+  const addChoice=label=>{
+    if(choices.length<8 && isPlayerChoice(label) && !choices.includes(label))choices.push(label);
+  };
   const visit=activity?.task && activity.actor && actorNames.get(activity.actor);
   const freshOuting=activity && !activity.continuing && (visit || activity.morning);
   const startScene=baseline?.stageMode==='审判庭' && sceneName(baseline.dayScene);
@@ -1402,7 +1446,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     if(head==='进度')continue;
     if(story && activity?.id!=='skip' && (['开庭','举证','审问','再演'].includes(head) ||
       head==='模式' && name==='审判庭'))continue;
-    if(statementTurn && ['选项','开庭','再演','过场'].includes(head))continue;
+    if(statementTurn && ['开庭','再演','过场'].includes(head))continue;
     if((statementTurn || deduction || investigation) && ['案件','场景','模式','机关图','CG','举证','审问'].includes(head))continue;
     if(duplicateControls?.has(beat))continue;
     if(stage.caseStill && ['单人','同框','分镜','叠镜','手势','表情','脸色','神态','走位','镜头','机关图'].includes(head)){
@@ -1511,10 +1555,11 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     if(head==='镜头'){stage.camera(args);continue;}
     if(head==='异议'){stage.objection(args);cutInBeat=lines.length;continue;}
     if(head==='选项'){
-      if(name&&name.length<=200&&!choices.includes(name)&&choices.length<8)choices.push(name);
+      if(allowChoices && args.length===1)addChoice(name);
       continue;
     }
   }
+  if(allowChoices)for(const label of floorChoices(main))addChoice(label);
   const mainEnd=lines.length;
   // The last real line stays at its original index, including in old saves.
   // Only the new local beat after a successful choice earns the receipt.
@@ -1739,6 +1784,7 @@ export function caseOpeningForSave(save) {
   return {progress:recoverLounge(openingCaseProgress(save,baseline),baseline),book:save.aiBook || {},dossier:save.aiDossier,
     ...(hasStoryTime(save) && {storyTimeVersion:save.storyTimeVersion}),
     ...(save.storyEventOnly===true && {storyEventOnly:true}),
+    ...(save.storyEventVersion===2 && {storyEventVersion:2}),
     ...(save.relationshipVersion===1 && {relationshipVersion:1}),
     // Match floorBaseline's playable chapter boundary. A pre-chapter
     // greeting or an old status-only compatibility turn keeps its dialect.

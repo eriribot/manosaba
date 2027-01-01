@@ -1,4 +1,6 @@
 import {publicPlayer} from './player-state.mjs';
+import {editReplyMessage} from './floor-history.mjs';
+import {playBlock} from './manosaba-ai-protocol.js';
 import {plain,writableScene,sceneFields,baipoRecord,publishVariables} from './baipo-variables.mjs';
 import {backlogWarning,bookRequest,isBacklogNotice,isStoryMessage} from './identity.mjs';
 import {playerActionText,historicalPlayerText} from './stage-choice.mjs';
@@ -303,7 +305,12 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     } catch { return false; }
   }
 
-  function floorScene(view, room, nodeId, player) {
+  // The host saves a normal chat when no synchronous helper is installed.
+  // Only an idle, confirmed read cursor can request this fallback. Generation
+  // and historical projections continue to use the stage as their authority.
+  const pendingMirrors=new WeakSet(),mirrorWarnings=new WeakSet();
+  let savingMirror=false;
+  function floorScene(view, room, nodeId, player, native) {
     try {
       const {caseBeat} = view;
       if (!nodeId || view.nodeId !== nodeId || !Number.isSafeInteger(caseBeat) || caseBeat < -1) return view;
@@ -322,35 +329,56 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       if (message.swipes?.length && message.mes !== message.swipes[swipe]) return view;
       if (message.swipes?.length > 1 && !receipt) return view;
       if (info?.extra?.[field] && (!receipt || receipt.replyKey !== message.extra?.[field]?.replyKey || receipt.nodeId !== nodeId)) return view;
-      // TavernHelper normalizes legacy non-array variables on write, potentially
-      // discarding unrelated keys. Leave those floors untouched.
-      if (message.variables !== undefined && !Array.isArray(message.variables)) return view;
-      const slot = () => message.variables?.[swipe];
-      if (slot() !== undefined && !writableScene(slot())) return view;
-      const helper = globalThis.TavernHelper;
-      const option = {type:'message',message_id:index};
-      const read = () => helper?.getVariables ? helper.getVariables(option) : slot() ?? {};
+      const current=()=>sameRoom(room,currentRoom()) && getContext().chat===chat && chat[index]===message &&
+        (message.swipe_id??0)===swipe && (!message.swipes?.length || message.mes===message.swipes[swipe]) &&
+        chat[parent]?.extra?.[field]?.nodeId===nodeId && selected(parent,room,chat)?.confirmed===true;
+      const incompatible=()=>{
+        if(native && current() && !mirrorWarnings.has(message)){
+          mirrorWarnings.add(message);
+          notify('warning','此楼的变量格式不兼容，已保留原数据。当前进度请看舞台。');
+        }
+        return view;
+      };
+      // Never normalize a legacy object into an array or overwrite another take.
+      if(message.variables!==undefined && !Array.isArray(message.variables))return incompatible();
+      const slot=()=>message.variables?.[swipe];
+      if(slot()!==undefined && !writableScene(slot()))return incompatible();
       const record=baipoRecord({nodeId,caseBeat,...expected},view);
-      const signature=JSON.stringify(record);
-      const verify=vars=>JSON.stringify(vars?.stat_data?.魔裁百破)===signature ? expected : null;
-      const vars=read();
-      if(!writableScene(vars))return view;
-      let scene=verify(vars);
-      const project=current=>publishVariables(current,record);
-      if ((!scene || JSON.stringify(project(vars))!==JSON.stringify(vars)) &&
-          helper?.updateVariablesWith && helper.updateVariablesWith.constructor.name !== 'AsyncFunction') {
-        // Only the synchronous updater can safely address this selected swipe.
-        let writing = true;
-        const result = helper.updateVariablesWith(current => {
-          if (!writing || !writableScene(current) || !sameRoom(room,currentRoom()) ||
-              getContext().chat[index]!==message || (message.swipe_id??0)!==swipe) throw new Error('楼层变量格式不兼容');
-          return project(current);
-        }, option);
-        writing = false;
-        if (result?.then) { result.catch(() => {}); return view; }
-        scene = verify(read());
+      const project=vars=>publishVariables(vars,record);
+      const matches=vars=>writableScene(vars) && JSON.stringify(project(vars))===JSON.stringify(vars);
+      const verified=()=>({...view,stat_data:{manosaba:expected}});
+      const helper=globalThis.TavernHelper;
+      const option={type:'message',message_id:index};
+      const read=()=>{
+        const vars=helper?.getVariables ? helper.getVariables(option) : slot() ?? {};
+        if(vars?.then){vars.catch?.(()=>{});return;}
+        return vars;
+      };
+      try{
+        const vars=read();
+        if(matches(vars) && current())return verified();
+        if(writableScene(vars) && typeof helper?.updateVariablesWith==='function' &&
+           helper.updateVariablesWith.constructor.name!=='AsyncFunction'){
+          let writing=true,result;
+          try{
+            result=helper.updateVariablesWith(value=>{
+              if(!writing || !current() || !writableScene(value))throw new Error('楼层已切换或变量格式不兼容');
+              return project(value);
+            },option);
+          }finally{writing=false;}
+          if(result?.then)result.catch?.(()=>{});
+          else if(matches(read()) && current())return verified();
+        }
+      }catch{ /* A missing or incompatible helper can use the idle host path. */ }
+      if(!native || !native.ready() || !current())return view;
+      if(message.variables!==undefined && !Array.isArray(message.variables) ||
+         slot()!==undefined && !writableScene(slot()))return incompatible();
+      if(!matches(slot())){
+        const value=project(slot() ?? {});
+        (message.variables ??= [])[swipe]=value;
+        pendingMirrors.add(chat);
       }
-      return scene ? {...view,stat_data:{manosaba:scene}} : view;
+      return verified();
     } catch { return view; } // A missing or incompatible helper cannot block generation.
   }
 
@@ -359,18 +387,21 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       const stage=stageWindow();
       if (!stage || !sameRoom(room,currentRoom())) return;
       const node=await stage.getManosabaConfirmedNode();
-      if (!node || !sameRoom(room,currentRoom()) || stageWindow()!==stage || !idle() ||
-          generation || restoring || working.size) return;
+      if(!sameRoom(room,currentRoom()) || stageWindow()!==stage)return;
+      const ready=()=>idle() && !generation && !restoring && !working.size && !savingMirror &&
+        sameRoom(room,currentRoom()) && stageWindow()===stage;
+      if(!node || !ready())return 'retry';
       const view=stage.getManosabaPublicContext({fromProgress:true});
       if(view.nodeId!==node || !Number.isSafeInteger(view.caseBeat) || view.caseBeat<0 ||
          !sceneFields(view.stat_data?.manosaba))return;
-      const {chat}=getContext();
+      const host=getContext(),{chat}=host;
+      const native=typeof host.saveChat==='function'?{ready}:undefined;
       const message=chat.findLast(m=>m.extra?.[field]?.nodeId===node);
       const update=globalThis.TavernHelper?.updateVariablesWith;
       const repair=message?.swipe_id===1 && !message.gen_started && onlyTake(message)?.nodeId===node &&
-        sameRoom(message.extra[field],room) && typeof update==='function' && update.constructor.name!=='AsyncFunction';
+        sameRoom(message.extra[field],room) && (native || typeof update==='function' && update.constructor.name!=='AsyncFunction');
       if (repair) message.swipe_id=0;
-      const verified=floorScene(view,room,node);
+      const verified=floorScene(view,room,node,undefined,native);
       if(node===freshReport?.node && !freshReport.claimed && message===chat.at(-1) && message?.extra?.[field]?.confirmed){
         const report=stage.getManosabaInvestigationMemo?.(node,view.caseBeat);
         if(report && report.mode===message.extra[field].baseline?.investigationMode){
@@ -392,11 +423,24 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       }
       if (verified===view) {
         if (repair && message.swipe_id===0) message.swipe_id=1;
-        return;
+        return message && !mirrorWarnings.has(message)?'retry':undefined;
       }
       // Deleting a reply may leave its player turn as the last MVU source.
       // Refresh only that pending turn immediately after the restored parent.
-      if (chat.at(-1)?.is_user && chat.at(-2)===message) floorScene(verified,room,node,chat.at(-1));
+      if (chat.at(-1)?.is_user && chat.at(-2)===message) floorScene(verified,room,node,chat.at(-1),native);
+      if(native && pendingMirrors.has(chat) && ready() && getContext().chat===chat){
+        savingMirror=true;
+        try{
+          if(await host.saveChat()===false)throw new Error('未保存');
+          pendingMirrors.delete(chat);
+        }catch{
+          if(sameRoom(room,currentRoom()) && message && !mirrorWarnings.has(message)){
+            mirrorWarnings.add(message);
+            notify('warning','舞台进度已保留，楼层变量暂未保存。');
+          }
+          return 'retry';
+        }finally{savingMirror=false;}
+      }
     } catch { /* A navigation or an unavailable helper must not interrupt the stage. */ }
   }
 
@@ -943,10 +987,47 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     }
   }
 
+  // Ledger edits fork the original opening locally. Save the new take before
+  // moving the active stage, and never send old prose to a model on save.
+  const ledgerEdits=new WeakMap();
+  async function editReply(index,message,change,isCurrent){
+    const host=getContext(),room=currentRoom(),old=selected(index);
+    if(!room || !old?.ai || !old.confirmed || old.nodeId!==change.performanceNode ||
+       host.chat[index]!==message || !isCurrent() || ledgerEdits.has(message))return false;
+    const receipt=receiptFor({room,requestId:uuid(),ai:true,expected:old.nodeId,
+      profileId:old.profileId,baseline:old.baseline,playerTurn:old.playerTurn,bondDraft:old.bondDraft,
+      playerName:old.playerName,playerProfileId:old.playerProfileId,prepare:{parentReplyKey:old.replyKey}},message);
+    ledgerEdits.set(message,receipt);
+    try{
+      const saved=await editReplyMessage(host,index,message,change,isCurrent,async text=>{
+        message.extra[field]=receipt;
+        const info=message.swipe_info?.[change.version];
+        if(info)info.extra[field]=receipt;
+        // An old deputy cue sheet refers to pre-edit row numbers. Single-API
+        // directions are in the edited text itself. Retry faces stays opt-in.
+        pending.set(receipt,playBlock(text)?text:'');
+        await bind(room,receipt,text,false);
+        return receipt.confirmed && selected(index)?.replyKey===receipt.replyKey;
+      });
+      if(!saved || !receipt.confirmed)return false;
+      freshReport=undefined;
+      if(stageWindow()?.getManosabaPublicContext?.().nodeId===old.nodeId && isCurrent()){
+        try{
+          const result=await request('restore',room,{replyKey:receipt.replyKey,expectedNodeId:old.nodeId});
+          if(result.node?.id!==receipt.nodeId || !isCurrent() || !await show(receipt.nodeId))
+            throw Error('stage changed');
+        }catch{
+          if(sameRoom(room,currentRoom()))notify('warning','修改已保存，舞台未切换。可在楼层记录选择「从本楼继续」。');
+        }
+      }
+      return true;
+    }finally{ledgerEdits.delete(message);remember();render();}
+  }
   async function edited(index) {
     freshReport=undefined;
     const old=selected(index),room=currentRoom(),message=getContext().chat[index];
     if (!old?.ai || !room || !message || message.is_system) return;
+    if(ledgerEdits.get(message)?.replyKey===old.replyKey)return;
     const text=message.mes,swipe=message.swipe_id??0,requestId=uuid();
     try {
       const receipt=receiptFor({room,requestId,ai:true,expected:old.nodeId,
@@ -1074,6 +1155,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   return {
     checkBacklog,
     selected,
+    editReply,
     prepareSkip,
     refreshChapterWriter(type='normal'){
       const run=generation;

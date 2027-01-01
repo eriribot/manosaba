@@ -540,7 +540,9 @@ function commit(db, room, body) {
     // Preserve signed protagonist lines even if the writer paraphrased the
     // submitted turn. Older bookmarks count only the lines retained then.
     ...(floor.playerTurn && {writerDialogue:true}),
-    ...(floor.baseline?.socialVersion===1 && {storyEventOnly:true,relationshipHistoryVersion:1}),
+    // New takes can contain multiple independent writer receipts. Preserve
+    // historical settlement on replays, including the prior empty-first behavior.
+    ...(floor.baseline?.socialVersion===1 && {storyEventOnly:true,storyEventVersion:2,relationshipHistoryVersion:1}),
     ...(floor.baseline?.socialVersion===1 && floor.baseline.relationshipVersion===1 && {relationshipVersion:1}),
     ...(reached.progress?.story?.phase==='Adv08' && reached.dossier?.globals?.day===1 &&
       dinnerThenRest(floor.playerTurn?.text) && {dinnerThenRest:true}),

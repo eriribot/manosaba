@@ -125,6 +125,25 @@ function wrap(action) {
   };
 }
 
+// 仅直连工程的开发酒馆在启动时调用。账号由本机指定，浏览器和远端清单均不能选写入位置。
+async function syncDevelopmentStage(root) {
+  if (!globalThis.DATA_ROOT) return;
+  const config = path.join(root, '.manosaba-stage.local.json');
+  const raw = await readFile(config, 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (raw === undefined) return;
+  const {profile} = JSON.parse(raw);
+  if (!path.isAbsolute(profile)) throw Error('请指定本机酒馆账号的绝对路径。');
+  const account = path.resolve(profile);
+  if (path.relative(await realpath(globalThis.DATA_ROOT), path.dirname(account))) return;
+  const target = path.join(account, 'extensions', 'manosaba-stage');
+  if (path.relative(target, await realpath(target))) throw Error('开发舞台目录指向其他位置。');
+  const {installExtension} = await import('../install-extension.mjs');
+  await installExtension(account, {patchBackup:true, development:true});
+  console.info('[manosaba] 已同步本地开发舞台。');
+}
+
 export async function init(router, {servePortrait, resolveImage, mediaRoot, gallery, getMediaContext, hostContext} = {}) {
   const root = await realpath(gameRoot);
   const initialAssets = mediaRoot ? await realpath(mediaRoot) : root;
@@ -163,6 +182,7 @@ export async function init(router, {servePortrait, resolveImage, mediaRoot, gall
   // 只有从工程目录直接启动的开发服务提供预览。发行版的同名接口由 service-runtime 管理。
   const notesFile=path.join(root,'docs','玩家更新日志.json');
   if (!mediaRoot && !getMediaContext && (await stat(notesFile).catch(()=>null))?.isFile()) {
+    await syncDevelopmentStage(root).catch(error => console.error('[manosaba] 开发舞台同步失败', error.message));
     const {developmentJournal,canPreviewJournal}=await import('./development-journal.mjs');
     const journal=developmentJournal({notesFile,lockFile:path.join(root,'service-assets.json')});
     router.get('/setup',wrap(async (req,res)=>{

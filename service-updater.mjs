@@ -274,10 +274,21 @@ async function loadBundledBaselineHashes(baselineHashesPath, currentBook) {
     // mergeWorldbookDelta 仍优先使用账号上次同步的基线，避免覆盖玩家后来改回的内容。
     if (raw.previousHashes && !currentBook?.extensions?.manosaba_base_hashes) {
       const entries=normalizeEntriesMap(currentBook);
-      for (const [id,previous] of Object.entries(raw.previousHashes)) {
-        if (Object.hasOwn(raw.hashes,id) && entries.has(id) && entrySignature(entries.get(id))===previous) {
-          raw.hashes[id]=previous;
+      let previousBook=false;
+      for (const [id,row] of entries) {
+        const earlier=raw.earlierHashes?.[id];
+        if (!Object.hasOwn(raw.hashes,id) || (!Object.hasOwn(raw.previousHashes,id) && !Array.isArray(earlier))) continue;
+        const signature=entrySignature(row);
+        if (raw.previousHashes[id]===signature || (Array.isArray(earlier) && earlier.includes(signature))) {
+          raw.hashes[id]=signature;
+          previousBook=true;
         }
+      }
+      // 旧卡从未同步过时，用已知旧条目或旧修订号确认版本。空书、用户删条与占号均不覆盖。
+      const revision=currentBook?.extensions?.manosaba_revision;
+      if (entries.size && Array.isArray(raw.addedIds) &&
+          (Number.isSafeInteger(revision) ? revision<=raw.previousRevision : previousBook)) {
+        for(const id of raw.addedIds) if(!entries.has(id)) delete raw.hashes[id];
       }
     }
     return raw.hashes;

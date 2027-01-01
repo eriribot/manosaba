@@ -10,7 +10,7 @@ async function exists(file) {
   });
 }
 
-// 移动版 Luker 在宿主进程内安装。只为已确认的单账号补装，已有前端由更新按钮维护。
+// Luker 可独立从 Git 更新服务。启动时对齐单账号的舞台文件，不改用户的扩展开关。
 async function installFirstExtension(host, docs) {
   const users = host?.users;
   if (users?.accountsEnabled !== false || host.host.isReadOnly?.()) return;
@@ -40,17 +40,28 @@ async function installFirstExtension(host, docs) {
     }
     return;
   }
-  // r3 等旧版没有更新按钮。先确认归属，升级中断后下次重试，其他目录原样保留。
+  // 老版通告不带修订号。只解析安装器生成的 JSON，不在后端执行浏览器模块。
   const manifest = path.join(target, 'manifest.json');
-  if (!current.isDirectory() || !(await exists(manifest))?.isFile()) return;
+  if (!current.isDirectory() || !(await exists(manifest))?.isFile() || await exists(path.join(target,'.git'))) return;
   const pending = path.join(profile, '.manosaba-stage-upgrade');
   const marker = await exists(pending);
-  if (!marker && await exists(path.join(target, 'release-notes.mjs'))) return;
-  if (JSON.parse(await readFile(manifest, 'utf8')).display_name !== '魔裁百破 · 本地舞台') return;
+  const installed = JSON.parse(await readFile(manifest, 'utf8'));
+  if (installed.display_name !== '魔裁百破 · 本地舞台') return;
+  const notes = path.join(target, 'release-notes.mjs');
+  const noteFile = await exists(notes);
+  if (!marker && noteFile) {
+    if (!noteFile.isFile()) return;
+    const source = (await readFile(notes,'utf8')).trim();
+    if (!source.startsWith('export default {') || !source.endsWith('};')) return;
+    const meta = JSON.parse(source.slice('export default '.length,-1));
+    const lock = JSON.parse(await readFile(new URL('./service-assets.json',import.meta.url),'utf8'));
+    if (installed.version !== lock.version || !Array.isArray(meta.changelog)) return;
+    if (meta.version===lock.version && meta.revision>=lock.revision) return;
+  }
   if (marker) {
     if (!marker.isFile() || await readFile(pending,'utf8') !== 'manosaba-stage') return;
   } else await writeFile(pending,'manosaba-stage',{flag:'wx'});
-  await installExtension(profile, {patchBackup: true});
+  await installExtension(profile, {patchBackup: true, preserveExtra: true});
   await unlink(pending);
 }
 

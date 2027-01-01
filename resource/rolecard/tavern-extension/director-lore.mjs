@@ -21,30 +21,49 @@ export function makeDirectorBook(terms) {
 // Only replace our shipped copy. In particular, a renamed, edited or muted
 // page is the player's, even if another card uses the same numeric UID.
 const publicMap='地下一层有监房、地下过道与惩罚室。一层有会客厅、食堂、医务室与通往室外的出口。二层有图书室和娱乐室。未揭露的房间保留未知标记。按本分支的地图和图鉴行动。';
+// Exact r27 insertion relative to the older portraits. A changed menu or
+// even a single private annotation makes the entire page ineligible.
+const mealUpdate="食堂虽为自助取餐，但看守端出的日常饭菜一律是颜色诡异、黏糊糊看不出原料、极其难吃的糊状物（仅偶尔附带一颗完整苹果等水果；除橘雪莉觉得还不错、二周目希罗靠礼仪硬咽外，其余少女普遍皱眉嫌难吃），这是暗中操控这座监牢的策划者故意指示看守长期克扣伙食、借以累积精神压力并催化魔女化的手段（真身未揭晓前绝不点名是谁；严禁把监牢日常食堂写成丰盛美味的洋馆大餐）。只有后续剧情实际探索进入隐蔽的地下／后方物资仓库或秘密通路时，才可能翻出成堆储备罐头（其中大半竟也是那种可怕糊状食物的罐头，只能勉强搜寻其他罐头或面粉白糖等少量食材），此前不得凭空端出美食或提前剧透仓库与真凶。";
 let currentManual;
 function shippedManual(embedded,row){
   // A linked 102-entry book and an older portrait can carry different
   // revisions. Accept an exact shipped match from either; respect edits.
-  const matches=e=>e.id===row.uid && e.comment===row.comment && e.content===row.content;
+  const matches=e=>{
+    if(e.id!==row.uid || e.comment!==row.comment)return false;
+    if(e.content===row.content)return true;
+    if(row.uid!==101 || row.comment!=='监牢世界观与明暗规则' || !row.content?.includes(mealUpdate))return false;
+    return e.content===row.content.replace('宵禁锁门且禁交谈。'+mealUpdate,'宵禁锁门且禁交谈。');
+  };
   return embedded.entries?.some?.(matches) || (currentManual??=makeDirectorBook(aiFloorVocabulary).entries).some(matches);
 }
-// The unabridged single-API reference alone can overflow an 8K request.
-// Use the same command rows, with no worked scenes, for short contexts.
-// Check the actual stock text before any masking; never trim player edits.
-function shortManual(row,content,scene,capacity){
+// r26 and older cards placed the action example in the manual itself.
+// Recognise those exact rows, without treating edited manuals as stock.
+const oldActionRow='| 玩家选项 | `选项|先去检查画室的调色盘。` | 楼末列出供玩家直接点选的行动（最多 8 条） |';
+const oldActionExample='选项|追问典狱长口中的“变数”\n选项|先安抚情绪紧绷的亚里沙';
+function shortManual(row,content,scene,capacity,embedded){
   const template=(currentManual??=makeDirectorBook(aiFloorVocabulary).entries)[row.uid];
-  if(!template || template.comment!==row.comment || template.content!==row.content)return content;
+  if(!template || template.comment!==row.comment)return content;
+  const prior=row.uid===0 && row.content.includes('无新事实时省略。') &&
+    embedded.entries?.some(e=>e.id===0 && e.comment===row.comment && e.content===row.content);
+  const legacy=prior && row.content.includes(oldActionRow) && row.content.includes(oldActionExample);
+  if(!prior && template.content!==row.content)return content;
+  // At intermediate sizes the large asset tables crowd out the turn even
+  // when ST accepts all five pinned rows. Retain the worked court example.
+  if((row.uid===4 && capacity>=12288) || (row.uid===0 && capacity>=15360))return content;
   const lines=content.split('\n');
-  // With 2K reserved for output in an 8K window, the lounge needs the
-  // current room and speaking syntax, not the whole location catalogue.
-  if(capacity<7168 && !scene.inCourt){
-    if(row.uid===0)return lines.filter(s=>/^(?:> 每条助手|\| (?:旁白|角色带参|角色心声)|- 玩家发言)/u.test(s)).join('\n');
-    if(row.uid===2 && scene.loungePart)return '场景|会客厅　当前仍在会客厅。';
+  const oldChoice=legacy?'\n楼末留给玩家做选择时，每个行动独占一行，写成 选项|行动。':'';
+  if(capacity<8704){
+    if(row.uid===0)return '在 <ManosabaPlay> 内逐行写 旁白|动作、玩家|台词、角色全名|台词。角色带参对白示例 樱羽艾玛|表情=坚定|我有异议！ 心声用 角色全名|心声|（原话）。玩家发言只用本人指定的原句，正文结束写 </ManosabaPlay>，结算和进度在块外。'+oldChoice;
+    if(row.uid===1 && capacity<7168)return '全员通用表情有平静、高兴、生气、沉思、惊讶、害怕、哭泣、脸红。脸色可用冒汗、泛红、平复，脸色发白仅限极度惊惧或崩溃。';
+    if(row.uid===2 && scene.loungePart && capacity<7168)return '场景|会客厅　当前仍在会客厅。';
+    if(row.uid===2 && scene.inCourt)return '场景|审判庭　留在庭内。';
+    if(row.uid===2 && capacity<7168)return '场景|名称　只切换至已开放且实际抵达的地点，例如牢房、会客厅、食堂、医务室、图书室。';
     if(row.uid===3)return '音乐|曲名　可选 日常、清晨相伴、现场搜查。停止用 音乐|无。';
-    if(row.uid===4)return lines.find(s=>s.startsWith('- 赴庭与开庭')) || content;
+    if(row.uid===4 && !scene.inCourt)return lines.find(s=>s.startsWith('- 赴庭与开庭')) || content;
+    if(row.uid===4 && capacity<7168)return lines.filter(s=>/^- 赴庭与开庭|^\| (?:审问开始|主动质证|举证)|^- \*\*举证规则/u.test(s)).join('\n');
   }
   switch(row.uid){
-    case 0:return lines.filter(s=>/^(?:> 每条助手|\| (?:切换日常|旁白|角色对白|角色带参|角色心声|角色画外|日常走位|玩家选项)|- (?:玩家发言|主角身份|普通闲聊))/u.test(s)).join('\n');
+    case 0:return lines.filter(s=>/^(?:> 每条助手|\| (?:切换日常|旁白|角色对白|角色带参|角色心声|角色画外|日常走位)|- (?:玩家发言|主角身份|普通闲聊))/u.test(s)).join('\n')+oldChoice;
     case 1:return lines.filter(s=>s.startsWith('- **全员通用') ||
       s.startsWith('| ') && scene.cast?.includes(s.split('|')[1].trim())).join('\n');
     case 2:return content.split('## 原作 CG')[0].trim();
@@ -57,11 +76,11 @@ function shortManual(row,content,scene,capacity){
     default:return content;
   }
 }
-function applyHandbook(entries,embedded,handbook,scene,manualCapacity) {
+function applyHandbook(entries,world,embedded,handbook,scene,manualCapacity) {
   const source=embedded.entries?.find?.(e=>e.id===105);
   const pages=handbookSwitches(handbook);
   for(const [index,row] of entries.entries()){
-    if(row.world!==bookName || row.disable)continue;
+    if(row.world!==world || row.disable)continue;
     // The single-API manual and the opening cast can fill ST's scan budget
     // before the clock rule. Pin just the active shipped protocol on this
     // temporary scan. Custom, unlinked and muted rows keep their own flags.
@@ -69,6 +88,15 @@ function applyHandbook(entries,embedded,handbook,scene,manualCapacity) {
        row.comment==='玩家主体权、隐藏真凶与庭审数值铁律' &&
        row.content?.includes('【剧情日历与报时边界】') && shippedManual(embedded,row)){
       entries[index]={...row,ignoreBudget:true};
+      continue;
+    }
+    if(manualCapacity && manualCapacity<7168 && row.uid===109 && row.constant &&
+       row.comment==='玩家行动选项（单/双API通用）' && row.content?.startsWith('【楼末玩家选项】') &&
+       shippedManual(embedded,row)){
+      // Keep the syntax and exclusions verbatim. Omit the dual-API
+      // placement advice and sample answers in a tight single-API turn.
+      const content=row.content.split('\n示例：\n')[0].replace(/^- 双 API 模式：[^\n]*\n/mu,'');
+      entries[index]={...row,content};
       continue;
     }
     // The base setting must not answer the mystery in a heading. Only the
@@ -99,7 +127,7 @@ function applyHandbook(entries,embedded,handbook,scene,manualCapacity) {
     }
     if(manualCapacity && row.comment?.startsWith(prefix) && row.uid>=0 && row.uid<5){
       const visible=entries[index];
-      const content=shortManual(row,visible.content,scene,manualCapacity);
+      const content=shortManual(row,visible.content,scene ?? {},manualCapacity,embedded);
       if(content && content!==visible.content)entries[index]={...visible,content};
     }
     if(row.uid!==105 || row.comment!=='监牢三层空间志与官方牢房真表' ||
@@ -174,26 +202,42 @@ function icebreaker(row,focus,scene){
     part===3?'读到图鉴时当场核对 000 号词条。':'沿用此前的核对结果，别再安排一次身份盘问。';
   return {...row,content:row.content.replace(match,'【开局破冰与差异化戒备】'+intro)};
 }
-function currentSection(arrays,focus,scene){
+function currentSection(arrays,world,focus,scene){
   let chosen;
   for(const entries of arrays){
     for(let i=entries.length-1;i>=0;i--){
       const row=entries[i];
-      if(row.world!==bookName)continue;
+      if(row.world!==world)continue;
       if(row.uid===102){entries[i]=icebreaker(row,focus,scene);continue;}
+      // An older MVU preset may re-enable the shipped compatibility receipt.
+      // Its obsolete instructions are redundant even when the book was renamed.
+      if(row.uid===106 && row.comment==='[mvu_update]百破 · 行动回执' && typeof row.content==='string'){
+        const content=row.content
+          .replace(/^只记录本楼已经发生的变化。没有变化就省略事件块。需要记录时在正文或演出块后另附 <StoryEvent>\[\.\.\.\]<\/StoryEvent> 数组。\r?\n/u,'')
+          .replace(/^有实质变化才写，全部合用一个 <StoryEvent> 数组。/mu,'')
+          .replace(/^正文或演出块之后另起一行。每楼恰好一个 <StoryEvent>.*$/mu,'');
+        if(content!==row.content)entries[i]={...row,content};
+        continue;
+      }
       if(row.uid===0 && row.comment?.startsWith(prefix) && typeof row.content==='string'){
         // Replace just the obsolete shipped hints. The active writer request
         // supplies one contract for both APIs. Keep unrelated manual edits.
         entries[i]={...row,content:row.content
+          .replace('每条助手回复输出且只输出一个完整的','每条助手回复的剧情正文使用一个完整的')
+          .replace('不写块外多余解释。','结算和进度在演出块外。')
+          .replace('如本楼产生新事实事件，在 \x60</ManosabaPlay>\x60 后另附可选 \x60<StoryEvent>[...]</StoryEvent>\x60 JSON 数组。','')
+          .replace('## 可选 \x60<StoryEvent>\x60 事件格式','## 舞台事件格式')
+          .replace('另写可选 \x60<StoryEvent>[...]</StoryEvent>\x60（最多 32 项），只记本楼已发生事实，无新事实时省略。','按本楼结算规则写事件数组（最多 32 项）。')
+          .replace('- 普通闲聊、口头计划与待选行动不发 \x60<StoryEvent>\x60；','- 普通闲聊、口头计划与待选行动不计变化。')
           .replace(/^- 支持的 \x60action\x60：\x60trust\x60（建立信任）[^\n]*\n/gmu,'')
           .replace(/^- 男主确实在本楼锻炼能力时，记 [^\n]*只填发生变化的字段。\r?\n/gmu,'')
           .replace(/^- \x60trust\x60 的 \x60level\x60 取 [^\n]*门槛由舞台真代码结算。\r?\n/gmu,'')
           .replace(/\x60{3}json\r?\n<StoryEvent>\[\{"action":"trust","id":"樱羽艾玛","level":"mid","witnesses":\[.*?<\/StoryEvent>\r?\n\x60{3}/gu,'')
           .replace(/；\x60clock\x60[^\n]*/gu,'。').replace(/,\{"action":"clock","period":"傍晚"\}/gu,'')};
       }
-      if(!/^[12]-\d+ 原作剧情/u.test(row.comment) && row.comment!=='一周目第一章 · 质问后衔接（Adv05）')continue;
+      if(!plotEntry(row))continue;
       entries.splice(i,1);
-      if(chosen || !focus || !row.comment.startsWith('1-1 '))continue;
+      if(chosen || !focus || !(row.comment?.startsWith('1-1 ') || dailySource(row)))continue;
       if(focus==='Adv06' && scene.cellBreak)continue;
       if(focus==='Adv08' && scene.afterDinner)continue;
       if(focus==='Adv05' && (row.uid!==131 || scene.dynamicRules && !scene.loungePart))continue;
@@ -243,11 +287,11 @@ export function sanitizeLoreState(raw){
   if(Object.keys(clean).length)return clean;
 }
 
-function guardPlotEntries(arrays,playthrough,chapter,blocked){
+function guardPlotEntries(arrays,world,playthrough,chapter,blocked){
   for(const entries of arrays){
     for(let i=entries.length-1;i>=0;i--){
       const row=entries[i];
-      if(row.world!==bookName)continue;
+      if(row.world!==world)continue;
       const m=/^([12])-(\d+) 原作剧情/u.exec(row.comment);
       if(!m)continue;
       if(Number(m[1])>playthrough || Number(m[1])===playthrough && Number(m[2])>chapter ||
@@ -437,7 +481,7 @@ export function dedupeExchanges(chat,notes){
 }
 
 // Compile <msb-*> character source entries on the temporary scan arrays only.
-function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blocked, optionalPages) {
+function compileCharacterLore(arrays, world, handbook, scene, playthrough, chapter, blocked, optionalPages) {
   const in_court = typeof scene?.inCourt === 'boolean'
     ? scene.inCourt
     : Boolean(scene?.stageMode === '审判庭' || scene?.casePhase === '审判' || scene?.casePhase === '审问');
@@ -463,7 +507,7 @@ function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blo
   for (const entries of arrays) {
     for (let i = entries.length - 1; i >= 0; i--) {
       const row = entries[i];
-      if (row?.world !== bookName || !isMsbTemplate(row.content)) continue;
+      if (row?.world !== world || !isMsbTemplate(row.content)) continue;
       const parsed = parseMsbTemplate(row.content);
       if (parsed.errors.length > 0) {
         entries.splice(i, 1);
@@ -542,8 +586,8 @@ function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blo
       const values=[];
       if(state.trust || state.affection || selected.has(parsed.meta.id))
         values.push('信任'+state.trust,'好感'+state.affection,'已解心锁'+state.gates_cleared);
-      if(state.vigilance!==30)values.push('警戒'+state.vigilance+(state.vigilance>=60?'，仍在提防男主':'，已放松戒备'));
-      if(state.obsession)values.push('独占欲'+state.obsession);
+      values.push('警戒'+state.vigilance+(state.vigilance>=60?'，仍在提防男主':state.vigilance<30?'，已放松戒备':''),
+        '独占欲'+state.obsession);
       if(state.affection>=18 && state.trust>=15 && state.vigilance<50)values.push('心意亲近且愿意依靠');
       else if(state.affection>=15 && state.vigilance>=50)values.push('私心喜欢男主，却怀疑他有所隐瞒');
       else if(state.affection>=15 && state.trust<=5)values.push('愿意亲近男主，遇到要紧事仍会自己判断');
@@ -591,11 +635,11 @@ function compileCharacterLore(arrays, handbook, scene, playthrough, chapter, blo
   }
 
   if (sceneMode && compiledAnyInSceneMode && !scene.soloReturn) {
-    const target = arrays.find((entries) => entries.some((r) => r?.world === bookName)) || arrays[0];
-    if (target && !target.some((r) => r?.world === bookName && r?.uid === sceneCoordinationUid)) {
+    const target = arrays.find((entries) => entries.some((r) => r?.world === world)) || arrays[0];
+    if (target && !arrays.some(rows=>rows.some(r=>r?.world===world && r?.uid===sceneCoordinationUid))) {
       target.unshift({
         uid: sceneCoordinationUid,
-        world: bookName,
+        world,
         key: [],
         keysecondary: [],
         comment: '群像判断原则（动态编译）',
@@ -686,9 +730,9 @@ function inputCapacity(context){
 // Correlate optional pages by the exact compiled row, not scan order. The
 // writer owns these maps for one turn, even when a preset scans in parallel.
 function pageKey(row){
-  return JSON.stringify([row.uid,row.comment,row.content]);
+  return JSON.stringify([row.world,row.uid,row.comment,row.content]);
 }
-export function recordLoreScan(writer,groups,pages,notes){
+export function recordLoreScan(writer,groups,pages,notes,playerName){
   for(const note of notes || []){
     const key=JSON.stringify([note.heading,note.line]);
     const known=writer.notes ??= new Map();
@@ -697,16 +741,24 @@ export function recordLoreScan(writer,groups,pages,notes){
   if(!pages?.size)return;
   const known=writer.optionalPages ??= new Map();
   for(const rows of Object.values(groups).filter(Array.isArray))for(const row of rows){
-    if(row?.world!==bookName || !pages.has(row.uid))continue;
+    const page=pages.get(row?.uid);
+    if(!page || page.world!==undefined && page.world!==row.world)continue;
     const key=pageKey(row);
-    if(!known.has(key))known.set(key,pages.get(row.uid));
+    if(!known.has(key))known.set(key,page);
+    // ST expands {{user}} between ENTRIES_LOADED and SCAN_DONE. Match
+    // only the exact expansion, and expand the replacement excerpt too.
+    if(playerName && row.content?.includes('{{user}}')){
+      const resolve=text=>text.replaceAll('{{user}}',()=>playerName);
+      const expanded=pageKey({...row,content:resolve(row.content)});
+      if(!known.has(expanded))known.set(expanded,page.compact?{...page,compact:resolve(page.compact)}:page);
+    }
   }
 }
 export function scanPlan(writer,scan){
   if(!writer.optionalPages?.size || !scan?.activated?.entries?.size)return;
   const pages=new Map();
   for(const row of scan.activated.entries.values()){
-    if(row?.world!==bookName)continue;
+    if(!row)continue;
     const page=writer.optionalPages.get(pageKey(row));
     if(page)pages.set(row.uid,page);
   }
@@ -716,16 +768,17 @@ export async function fitWriterLore(context,scan,writer){
   const entries=scan?.activated?.entries,plan=writer?.optionalPages;
   const capacity=inputCapacity(context);
   if(!plan?.size || !entries?.size || scan.state?.next!==0 || !(capacity>0) ||
-    !(scan.budget?.current>capacity/4) || context.mainApi!=='openai' ||
+    !(scan.budget?.current>=Math.floor(capacity/4)) || context.mainApi!=='openai' ||
     typeof context.getTokenCountAsync!=='function')return;
   const data=context.characters[context.characterId]?.data;
   const prompt=context.extensionPrompts?.['manosaba-current-floor']?.value;
-  if(!prompt || data?.character_book?.name!==bookName)return;
+  const world=plan.values().next().value?.world;
+  if(!prompt || !data || !world)return;
   const optional=[],fixed=[data.description,prompt];
   for(const [key,row] of entries){
-    if(row.world!==bookName || typeof row.content!=='string')continue;
+    if(row.world!==world || typeof row.content!=='string')continue;
     const info=plan.get(row.uid);
-    if(info && info.comment===row.comment)optional.push({key,row,...info});
+    if(info?.world===world && info.comment===row.comment)optional.push({key,row,...info});
     else fixed.push(row.content);
   }
   if(!optional.length)return;
@@ -758,36 +811,97 @@ export async function fitWriterLore(context,scan,writer){
   }catch{ /* Missing local counts leave the native selection untouched. */ }
 }
 
+const protocol = row => typeof row.comment==='string' && row.comment.startsWith(prefix);
+// A renamed book (or daily row) still carries the original chapter anchors.
+const dailyHeaders=new Map([
+  [131,'【Adv05 · 会客厅后与两派对峙】'],[312,'【Adv06 · 658号牢房与图鉴规定】'],
+  [313,'【Adv10 · 次日清晨与“气球”】'],[314,'【Adv18 · 室外探索与孤岛高墙】'],
+]);
+const dailySource = row => dailyHeaders.has(row.uid) && typeof row.content==='string' &&
+  row.content.startsWith(dailyHeaders.get(row.uid));
+const plotEntry = row => /^[12]-\d+ 原作剧情/u.test(row.comment) ||
+  row.comment==='一周目第一章 · 质问后衔接（Adv05）' || dailySource(row);
+const profileEntry = row => row.uid>=201 && row.uid<=216 && isMsbTemplate(row.content);
+
+// ST's "world" field is an opaque source key for this scan. A title isn't
+// proof of ownership: even the name stored in the portrait can be changed.
+// Prefer the card's actual link among identified copies, then character
+// lore. A partial scan may contain only one of the card's own pages.
+function resolveScanBook(groups,arrays,embedded,linked){
+  const original=new Map((embedded.entries || []).map(e=>[e.id,e]));
+  const books=new Map();
+  for(const entries of arrays)for(const row of entries){
+    if(!row?.world || typeof row.world!=='string')continue;
+    const source=original.get(row.uid);
+    const samePage=source && row.comment && source.comment===row.comment;
+    const manual=protocol(row),plot=plotEntry(row),profile=profileEntry(row);
+    if(!manual && !plot && !profile && !samePage)continue;
+    let book=books.get(row.world);
+    if(!book){
+      book={world:row.world,character:false,pages:new Set(),marked:false,matched:false};
+      books.set(row.world,book);
+    }
+    if(entries===groups.characterLore)book.character=true;
+    // A portrait can also contain player-authored pages. Only deduplicate
+    // known program sections, never the whole file or all matching UIDs.
+    if(manual || plot || profile || samePage && (row.uid>=101 && row.uid<=109 || [127,145,151].includes(row.uid)))
+      book.pages.add(row);
+    if(samePage && (source.content===row.content || row.uid===101 && shippedManual(embedded,row)))book.matched=true;
+    if(book.marked)continue;
+    const text=typeof row.content==='string'?row.content:'';
+    const meta=profile && row.extensions?.manosaba;
+    if(manual && row.uid===0 && text.includes('<ManosabaPlay>') ||
+       profile && (meta?.msb_version===1 && actorNames.has(meta.id) ||
+         actorNames.has(/<msb-meta>\s*\{\s*"id"\s*:\s*"(\w+)"/u.exec(text)?.[1])) ||
+       dailySource(row))book.marked=true;
+  }
+  const candidates=[...books.values()].filter(b=>b.marked || b.world===linked || b.character && b.matched);
+  const primary=candidates.find(b=>b.world===linked && b.marked) ||
+    candidates.find(b=>b.marked && b.character) || candidates.find(b=>b.marked) ||
+    candidates.find(b=>b.world===linked) || candidates[0];
+  if(!primary)return;
+  if(candidates.length===1)return primary.world;
+  // Only discard recognised program rows from redundant copies. A player
+  // note or an ACU export in the same file is independent of the copy.
+  for(const entries of arrays)for(let i=entries.length-1;i>=0;i--){
+    const row=entries[i],source=books.get(row?.world);
+    if(source?.marked && source!==primary && source.pages.has(row))entries.splice(i,1);
+  }
+  return primary.world;
+}
+
 // Filter the temporary arrays before WI scanning. Never edit the player's saved book.
 export function writerLore(context, groups, dual, handbook, scene, optionalPages) {
   const data = context.characters[context.characterId]?.data;
   const embedded = data?.character_book || makeDirectorBook();
-  const name = embedded.name;
   const linked = data?.extensions?.world;
-  const protocol = e => e.comment?.startsWith(prefix);
-  const own = e => e.world === name || (linked && e.world === linked && protocol(e));
   const arrays = Object.values(groups).filter(Array.isArray);
-  const loaded = arrays.some(entries => entries.some(own)) || (linked===name && context.getWorldInfoNames?.().includes(name));
+  let world=resolveScanBook(groups,arrays,embedded,linked);
+  if(!world){
+    // An intentionally empty linked book stays empty. Only fall back when
+    // the external book is absent. Do not merge into an unrelated source.
+    if(!context.convertCharacterBook || !Array.isArray(groups.characterLore) ||
+       linked && context.getWorldInfoNames?.()?.includes(linked))return;
+    world=embedded.name || bookName;
+    while(arrays.some(rows=>rows.some(row=>row?.world===world)))world+=' (embedded)';
+    const generated=context.convertCharacterBook(structuredClone(embedded));
+    for(const entry of Object.values(generated.entries))groups.characterLore.push({...entry,world});
+  }
   if (dual) {
     for (const entries of arrays) for (let i = entries.length - 1; i >= 0; i--) {
-      if (own(entries[i]) && protocol(entries[i])) entries.splice(i, 1);
+      if (entries[i].world===world && protocol(entries[i])) entries.splice(i, 1);
     }
-  }
-  if (!loaded && context.convertCharacterBook) {
-    const generated = context.convertCharacterBook(structuredClone(embedded));
-    for (const entry of Object.values(generated.entries)) if(!dual || !protocol(entry)) groups.characterLore.push({...entry, world:name});
   }
   // A book saved in dual mode can have the entire single-API manual switched
   // off. Recover the five shipped rows only for this request, including edits
   // to their contents. Keep individual switches and every other book intact.
-  if (!dual && name===bookName) {
+  if (!dual) {
     for (const entries of arrays) {
-      const manual=entries.filter(e=>e.world===bookName && protocol(e) && Number.isInteger(e.uid) && e.uid>=0 && e.uid<5);
+      const manual=entries.filter(e=>e.world===world && protocol(e) && Number.isInteger(e.uid) && e.uid>=0 && e.uid<5);
       if (manual.length!==5 || new Set(manual.map(e=>e.uid)).size!==5 || !manual.every(e=>e.disable===true)) continue;
       for (const e of manual) entries[entries.indexOf(e)]={...e,disable:false};
     }
   }
-  if (name!==bookName)return;
   const playthrough=scene?.playthrough===2 ? 2 : 1;
   const chapter=Number.isInteger(scene?.chapter) ? scene.chapter :
     Number(/Chapter0?(\d+)/u.exec(scene?.caseChapter)?.[1] || 1);
@@ -798,13 +912,16 @@ export function writerLore(context, groups, dual, handbook, scene, optionalPages
     optionalPages.clear();
     const rank={101:3,102:5,103:2,105:3,108:1};
     for(const entries of arrays)for(const row of entries){
-      if(row.world!==bookName || !(Object.hasOwn(rank,row.uid) || row.uid>=201 && row.uid<=216 && isMsbTemplate(row.content)))continue;
-      if(shippedManual(embedded,row))optionalPages.set(row.uid,{comment:row.comment,rank:rank[row.uid]||1});
+      if(row.world!==world || !(Object.hasOwn(rank,row.uid) || profileEntry(row)))continue;
+      if(shippedManual(embedded,row))optionalPages.set(row.uid,{world,comment:row.comment,rank:rank[row.uid]||1});
     }
   }
-  const manualCapacity=!dual && scene?.timed && capacity>0 && capacity<12288 ? capacity : 0;
-  for(const entries of arrays)applyHandbook(entries,embedded,handbook,scene,manualCapacity);
-  guardPlotEntries(arrays,playthrough,chapter,blocked);
+  // ST calculates the default 4K preset on opening a chat, before there
+  // is a pinned scene. Use the short reference for that preview too.
+  const preview=!scene && context.mainApi==='openai';
+  const manualCapacity=!dual && (scene?.timed || preview) && capacity>0 && capacity<20480 ? capacity : 0;
+  for(const entries of arrays)applyHandbook(entries,world,embedded,handbook,scene,manualCapacity);
+  guardPlotEntries(arrays,world,playthrough,chapter,blocked);
   if(typeof scene?.chapterFocus==='string'){
     const focus=playthrough===1 && chapter===1 && !blocked.has('1-1') && !scene.inCourt && !scene.investigation
       ? scene.chapterFocus : '';
@@ -818,14 +935,14 @@ export function writerLore(context, groups, dual, handbook, scene, optionalPages
       scene={...scene,cast,groupScene:true,maxFocus:3,focusActors,
         characterStates:{...scene.characterStates,Hiro:{...scene.characterStates?.Hiro,fate:'dead'}}};
     }else if(scene.loungePart)scene={...scene,loungePart:undefined,loungeBeat:undefined};
-    currentSection(arrays,focus,scene);
+    currentSection(arrays,world,focus,scene);
   }
   else if(!scene || scene?.openingAdv05===false){
     for(const entries of arrays)for(let i=entries.length-1;i>=0;i--){
       const row=entries[i];
-      if(row.world===bookName && row.uid===131 && (row.comment==='1-1 原作剧情 · 01 会客厅后与分裂（Adv05）' || row.comment==='一周目第一章 · 质问后衔接（Adv05）'))
+      if(row.world===world && row.uid===131 && plotEntry(row))
         entries.splice(i,1);
     }
   }
-  return compileCharacterLore(arrays,handbook,scene,playthrough,chapter,blocked,optionalPages);
+  return compileCharacterLore(arrays,world,handbook,scene,playthrough,chapter,blocked,optionalPages);
 }

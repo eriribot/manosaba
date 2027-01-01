@@ -157,19 +157,51 @@ function linkChange(p,old,row,verified){
   p.recent_changes[0].delta=axisName[axis]+' +'+gain+' · 连带'+axisName[target]+' +'+bonus;
 }
 
-export function socialChanges(rows,actorId,link=false){
+const directSpeech=r=>r.kind==='speech' && !r.parallel && !r.thought && !r.options?.心声 &&
+  !r.options?.画外 && !/^\s*[（(]/u.test(r.text);
+
+// Keep the actual words and speaker. A full-width punctuation mark or an
+// extra pair of quotation marks must not invalidate an otherwise exact line.
+// The reader below still checks the room, the beat and both speakers.
+function eventQuotes(dialogue,actorId){
+  const byActor=new Map();
+  for(const row of dialogue()){
+    const id=actorId(row.speaker);
+    if(!id || row.player || !directSpeech(row))continue;
+    if(!byActor.has(id))byActor.set(id,[]);
+    byActor.get(id).push(row.text);
+  }
+  const plain=text=>text.normalize('NFKC').replace(/[\s「」『』“”"、,.。!?…]+/gu,'');
+  return (id,value)=>{
+    const quote=cue(value),lines=byActor.get(id);
+    if(!lines || !/[\p{L}\p{N}]/u.test(quote))return '';
+    if(lines.some(line=>line.includes(quote)))return quote;
+    const core=quote.replace(/^[「『“" \t]+|[」』”" \t，。！？,.!?…]+$/gu,'');
+    if(core.length>=2 && lines.filter(line=>line.includes(core)).length===1)return core;
+    const key=plain(quote);
+    if(key.length<2)return '';
+    const matched=lines.filter(line=>plain(line)===key && line.length<=450);
+    return matched.length===1?matched[0]:'';
+  };
+}
+
+export function socialChanges(rows,actorId,link=false,dialogue){
+  let cited;
+  const citation=(id,value)=>dialogue?(cited??=eventQuotes(dialogue,actorId))(id,value):cue(value);
   const chosen=new Map();
   const declared=new Map();
   for(const row of rows){
     const {action}=row,id=actorId(row.id);
     if(!id || typeof action!=='string' || !Object.hasOwn(axes,action) || ['Warden','Jailer'].includes(id))continue;
-    const quote=cue(row.quote),axis=axes[action],options={text:quote.slice(0,120),quote};
+    const quote=citation(id,row.quote),axis=axes[action],options={text:quote.slice(0,120),quote};
+    if(dialogue && !quote && !memoryAxes.includes(axis))continue;
     let key=axis+'/'+id;
     if(axis==='pair'){
       const other=actorId(row.other),pair=pairs.find(ids=>ids.includes(id)&&ids.includes(other));
-      if(!pair || id===other || !quote || !cue(row.reply))continue;
+      const reply=citation(other,row.reply);
+      if(!pair || id===other || !quote || !reply)continue;
       key='pair/'+pair[0];
-      Object.assign(options,{other,reply:cue(row.reply)});
+      Object.assign(options,{other,reply});
     }
     if(axis==='trust'||axis==='affection'){
       const level=row.level??'low';
@@ -180,11 +212,22 @@ export function socialChanges(rows,actorId,link=false){
         declared.get(id).add(action);
       }
     }
-    if(action==='affection' && Array.isArray(row.witnesses))
-      options.witnesses=[...new Set(row.witnesses.slice(0,16).map(actorId).filter(w=>w && w!==id))];
+    if(action==='affection' && (!dialogue || quote)){
+      const names=dialogue && typeof row.witnesses==='string'?[row.witnesses]:row.witnesses;
+      if(Array.isArray(names))options.witnesses=[...new Set(names.slice(0,16)
+        .map(n=>actorId(dialogue && typeof n==='string'?n.trim():n)).filter(w=>w && w!==id))];
+    }
     // Contradictory declarations do not become a race to the first tag.
     if(chosen.has(key)){
-      if(chosen.get(key)?.kind!==action)chosen.set(key,null);
+      const previous=chosen.get(key);
+      if(previous?.kind!==action)chosen.set(key,null);
+      else if(dialogue && quote){
+        // A repeated receipt can supply missing evidence, never a second award.
+        const saved=previous.options;
+        if(!saved.quote)Object.assign(saved,{quote,text:options.text});
+        if(saved.quote===quote && options.witnesses)
+          saved.witnesses=[...new Set([...(saved.witnesses || []),...options.witnesses])];
+      }
       continue;
     }
     const internal=action==='affection'?'trust':action==='trust'?'confidence':action;
@@ -218,8 +261,7 @@ export function socialReader(writerRows,actorId){
       /(?:谢谢你|多亏你|还好有你|幸好有你)/u.test(reply) && /(?:刚才|方才|刚刚)/u.test(reply);
   }
   let unfinished=[];
-  const direct=r=>r.kind==='speech' && !r.parallel && !r.thought && !r.options?.心声 &&
-    !r.options?.画外 && !/^\s*[（(]/u.test(r.text);
+  const direct=directSpeech;
   const roleOf=r=>r.player?'男主':(!r.speaker || r.speaker==='旁白')?'旁白':undefined;
   let room;
   const speech=writerRows.filter(r=>r.kind==='speech' && !r.player && !r.thought && actorId(r.speaker) &&

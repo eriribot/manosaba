@@ -1,5 +1,5 @@
 // 主笔舞台状态投影、楼层基线打包与各阶段提示词拼装（日常、调查、庭审、结案与特别羁绊）。
-import {actorId,caseDirectionGuide,caseProgressLabel,courtChapter,playerEventGuide,playerStatRules,portraitFaceLabels,readPlacements,reenactments,relationshipEventGuide,trialCaseClues,trialCaseName,visibleDirection} from './manosaba-ai-protocol.js';
+import {actorId,caseDirectionGuide,caseProgressLabel,courtChapter,eventReceipt,playerEventGuide,playerStatRules,portraitFaceLabels,readPlacements,reenactments,relationshipEventGuide,trialCaseClues,trialCaseName,visibleDirection} from './manosaba-ai-protocol.js';
 import {handbookSwitches} from './manosaba-handbook.js';
 import {verdictMap,bondMap} from './manosaba-verdict-map.js';
 import {publicPlayer,playerSummary} from './player-state.mjs';
@@ -478,8 +478,8 @@ function mieReceiptGuide(dual,bond){
     '【舞台结算】',
     (dual?'写完中文主线和本楼已有的平行剧情':'先结束 </ManosabaPlay>')+'，关闭 </story_scene> 后另起一行，放在记忆与状态栏之前。',
     bond?'只提交男主实际获得的 stat，羁绊与人物关系由舞台处理。':
-      '按上面的同一套判定，把本楼实际发生的好感 affection、信任 trust、五维 stat 和其他有效事件合在一起。quote 只摘本人对男主说的中文原句，causeQuote 只摘此前同场男主的言行。只看主线，平行剧情不参与结算。',
-    '有变化必须把一个有效的 JSON 数组放在 <StoryEvent> 和 </StoryEvent> 之间，没有变化就省略整行。<status> 只供展示，不能代替事件，不在里面另算加点。',
+      '好感 affection、信任 trust、五维 stat 与其他有效事件合在同一数组。引文来自主线中文原句，平行剧情不参与结算。',
+    eventReceipt+'<status> 只供展示，结算以事件数组为准。',
   ].join('\n');
 }
 
@@ -528,8 +528,8 @@ export function visibleWriterContext(view, dual, playerText='',host) {
   // Apply the same judgement after all scene-specific returns, including
   // the opening cross-examination and the post-verdict conversation.
   const social=interactive && !bond && !current.skipConfirmed && !current.legacySocial &&
-    relationshipEventGuide(Object.values(current.relationships?.affection || {}).some(n=>n>=35),current.cast?.length!==1 ||
-      current.chapterContext?.focus==='Adv05',{
+    relationshipEventGuide(Object.values(current.relationships?.affection || {}).some(n=>n>=35) ||
+      Object.values(current.loreState?.characters || {}).some(p=>p?.affection>=35),true,{
         solo:current.soloReturn && !current.cellContact && current.chapterContext?.variant!=='toDinner',
         axesOnly:current.startQuestioning || current.testimonyContext || current.deductionContext
       });
@@ -539,8 +539,8 @@ export function visibleWriterContext(view, dual, playerText='',host) {
   if(mie){
     return prompt+'\n\n'+mieReceiptGuide(dual,bond)+(report?'\n\n【舞台进度】\n在所有预设标签结束后，末行只写一条进度。'+report:'');
   }
-  const events=bond?'及有依据时才附的五维事件':'及可选事件';
-  return report ? prompt+'\n'+(dual?'正文':'</ManosabaPlay>')+events+'之后，末行只写一条进度，不加解释。'+report : prompt;
+  const receipt=social ? '\n【结算输出】'+(dual?'正文和已有选项之后':'</ManosabaPlay> 之后')+'另起一行，汇总以上各项的有效变化。'+eventReceipt : '';
+  return prompt+receipt+(report?'\n末行只写一条进度，不加解释。'+report:'');
 }
 function groupOpening(view,phase,playerText){
   if(!['日常','搜查'].includes(phase) || !Array.isArray(view?.cast) || view.soloReturn || view.originalCue || view.appending ||
@@ -559,8 +559,8 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
   if(phase==='审问' && view.startQuestioning && !view.caseDone?.includes('debate') && trialCaseName(view.caseChapter))
     return firstTestimony(view,dual);
   const rules = dual
-    ? '画面调度交给副导演，系统会按行拆分你的正文交由副导演编排立绘与表情。请严格遵守排演排版：① 凡是人物开口说话、独白或安安素描本笔谈，必须独占一行并写成「角色全名：台词」（如「樱羽艾玛：……」「夏目安安：『……』」「玩家：……」），名字后不加括号神态，同一行不混入动作描写，也不在一行内写两段引号；② 动作、神态、异响写在对白上一行或下一行的纯旁白里；③ 抵达新房间、重要音效动作与发现异常各自独占一行短旁白；④ 旁白中明确写出正式称谓（如「看守」「典狱长」与少女本名），不用「黑影/那只鸟」代替。男主能力、处境或人物关系有变化时，在正文末附一个 <StoryEvent>[...]</StoryEvent> JSON 数组。'
-    : '单 API 演出模式：严格按卡内 `[单API必开]` 演出手册，输出且只输出一个完整的 `<ManosabaPlay>...</ManosabaPlay>` 块（块后按需附可选 `<StoryEvent>[...]</StoryEvent>`），不写块外多余解释。保持下方接续的舞台模式、站位与机位，只在剧情转场时切场景或模式；优先使用各角色表内已核实的招牌精细表情与脸色（`冒汗/脸色发白/泛红/平复`），日常多人站位支持 `左/中/右` 或百分比（如 `站位=35%`）；庭审中用 `辩论|角色|台词`、`审问|开始/结束`、`分屏`、`震屏`、`举证` 与 `异议`。';
+    ? '画面调度交给副导演，系统会按行拆分你的正文交由副导演编排立绘与表情。请严格遵守排演排版：① 凡是人物开口说话、独白或安安素描本笔谈，必须独占一行并写成「角色全名：台词」（如「樱羽艾玛：……」「夏目安安：『……』」「玩家：……」），名字后不加括号神态，同一行不混入动作描写，也不在一行内写两段引号；② 动作、神态、异响写在对白上一行或下一行的纯旁白里；③ 抵达新房间、重要音效动作与发现异常各自独占一行短旁白；④ 旁白中明确写出正式称谓（如「看守」「典狱长」与少女本名），不用「黑影/那只鸟」代替。'
+    : '单 API 演出模式：严格按卡内 `[单API必开]` 演出手册，剧情正文放在一个完整的 <ManosabaPlay>...</ManosabaPlay> 块内，结算和进度在块外。保持下方接续的舞台模式、站位与机位，只在剧情转场时切场景或模式；优先使用各角色表内已核实的招牌精细表情与脸色（`冒汗/脸色发白/泛红/平复`），日常多人站位支持 `左/中/右` 或百分比（如 `站位=35%`）；庭审中用 `辩论|角色|台词`、`审问|开始/结束`、`分屏`、`震屏`、`举证` 与 `异议`。';
   const lines = bond ? [
     writerRole,(view.appending?'接着本楼已有正文的最后一句往下写。':'同一楼先播放原作回忆，再接你的完整正文。')+'只写'+bond.name+'和男主此刻的相处。沿用她的自称和口吻，不让旁人入场。',
     dual?'对白独占一行，写成「角色全名：台词」，男主用「玩家：台词」。动作另起一行，演出交给副导演。':
@@ -571,11 +571,10 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
   ] : jump || phase==='搜查' ? [
     ...(dual?[writerRole,voiceGuide,rules]:[base,
       '按卡内演出手册，把本楼演出放进一个完整的 <ManosabaPlay> 块。'+
-      (jump?'从快进目标的地点起笔，先切场景，再写人物反应。':'抵达新地点时先切场景，现场动作另起一行写旁白。')+
-      '块后按需附 <StoryEvent> 数组。'])
+      (jump?'从快进目标的地点起笔，先切场景，再写人物反应。':'抵达新地点时先切场景，现场动作另起一行写旁白。')])
   ] : daily ? [
     ...(dual ? [writerRole,voiceGuide] : [base]),
-    dual?'只交短正文。每句对白独占一行，写成「角色全名：台词」。动作另起一行写短旁白，演出交给副导演。':
+    dual?'剧情正文以短对白为主，每句独占一行，写成「角色全名：台词」。动作另起一行写短旁白，演出交给副导演。':
       '按卡内演出手册，把当场演出放进一个完整的 <ManosabaPlay>...</ManosabaPlay> 块，保持已有站位和机位。'
   ] : dual ? [writerRole,voiceGuide,localEnding && phase==='裁决尾声'?'只接玩家当下的行动，不推演尚未公布的去向。':writerScene[phase],rules] :
     [base,rules,'审判庭里每位证人只替自己亲眼见过的事实作证，让质疑精准落在一句具体发言或物理矛盾上；搭档听完玩家提示后，拿具体问题与现有证物逼问当事人。保持零旁白或极短动作衔接的庭审节奏，用角色各自平时的称呼和口吻对话。'];
@@ -608,7 +607,7 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
         if(Object.hasOwn(notes,view.appleCustody))lines.push(notes[view.appleCustody]);
       }
       if(phase==='审问' && !view.testimonyContext){
-        lines.push(hearingExchange,hearingScale,dual?'只交角色署名的短对白，白字与黄线交给副导演。':singleTestimony);
+        lines.push(hearingExchange,hearingScale,dual?'正文用角色署名的短对白，白字与黄线交给副导演。':singleTestimony);
         const issue=currentIssue(view);
         if(issue)lines.push(issue);
       }
@@ -625,8 +624,8 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
     if(view.caseDone?.includes('epilogue'))lines.push('终审已结束，接第五章结局，不再开庭。');
   }
   if(interactive && !bond && groupOpening(view,phase,playerText))
-    lines.push('男主的行动实际影响多人时，必须让至少两位相关的在场少女各按自己的立场直接回应他。把对他本人的喜欢、被体谅后的亲近和对办法的采信写清楚，允许多人同时增进好感与信任。可另让至多一位有未解难题的在场少女提议下一步，玩家没接也能继续，提议本身不给分。');
-  if(!bond)lines.push(playerEventGuide);
+    lines.push('男主的行动实际影响多人时，至少两位相关的在场少女各有自己的回应。对他本人的喜欢和对办法的采信各有依据。可另让至多一位有未解难题的在场少女提议下一步，玩家没接也能继续，提议本身不给分。');
+  if(!bond && !jump && !view?.startQuestioning && !view?.testimonyContext && !view?.deductionContext)lines.push(playerEventGuide);
   if(!bond && view?.legacySocial && view.calendarVersion===1)
     lines.push('沿用本楼原有结算。好感确有变化才记 {"action":"trust","id":"角色全名","level":"low","quote":"本人当场原话"}。舞台事件里不填心锁或变量补丁。');
   const state=playerSummary(view);
@@ -700,8 +699,8 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
     lines.push(view.appending?
       '留在'+bond.room+'，沿用上文的说话方式和动作，自然收束。不重写开场，不提问，不加选项。':
       bondGuide(bond,false));
-    lines.push(bondGrowthGuide+(mie?'确有成长时按下方舞台结算格式提交。':
-      (dual?'在完整正文之后':'在 </ManosabaPlay> 之后')+'、进度行之前，仅当确有成长时另起一行输出 <StoryEvent>JSON 数组</StoryEvent>，无变化省略整行。')+
+    lines.push(bondGrowthGuide+(mie?'按下方舞台结算格式提交。':
+      (dual?'在完整正文之后':'在 </ManosabaPlay> 之后')+'、进度行之前另起一行。'+eventReceipt)+
       (view.appending?'同一楼先前已提交的项目不再重复。':''));
   }
   else if(daily){
@@ -721,12 +720,17 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
     const handoff=postVerdictGuide(view,localEnding);
     if(handoff)lines.push(handoff);
     lines.push('只写男主眼前的事。场外经过需经在场者亲口转述。自然断句（短句如两三字停顿可独立成行，长独白或连续动作请换行分拍，单行建议不超过70字），当前行动落定即停。'+
-      (mie?'按下方舞台结算格式提交当场发生的事件。':(dual?'正文后':'</ManosabaPlay> 后')+'可另附当场发生的 <StoryEvent> 数组。'));
+      (mie?'按下方舞台结算格式提交当场发生的事件。':''));
   }else if(!dual && hearing && !view.testimonyContext)lines.push('庭上只编排当前对白。舞台核对实际公开的证物与举证问题。不要列出整案事件表。');
+  // A free action in the investigation uses the same bounded outline as
+  // a selected site. A second case index would invite grants and opening
+  // commands that the active investigation has explicitly ruled out.
+  else if(!dual && view?.caseMode==='查证' && phase==='搜查' && view.investigationProcess && !site)
+    lines.push('查证由舞台记录。这一步不输出案件指令。');
   else if(!dual && !view?.investigationContext && !view?.testimonyContext && !(view?.casePrevented && view.calendarVersion===1))lines.unshift('先核对本局的案件章节和实际发生的段落。发现、集合通知、审判预告、取得证物与正式开庭，各在对应原文前单独写 案件|章节|事件键。比如典狱长正式宣布开庭，就在该句前写 案件|本案章节全名|open。已阻止的案件沿用本局存活状态。\n'+caseDirectionGuide(view));
   else if(view?.noahRescued && view?.calendarVersion!==1)lines.push('本局第一案中诺亚获救，蕾雅也存活并保有自由。');
   // Runtime-only. build.mjs exports writerPrompt and the public lore, never
   // these session instructions or the player's actual profile.
-  lines.push('玩家固定为男性主角，使用“他”。禁止女性玩家设定、扶她和百合恋爱线。女性角色间可保留友情。');
+  lines.push('玩家固定为男性主角，使用“他”。禁止女性玩家设定、扶她和百合恋爱线。少女之间的友情与搭档羁绊可以变化。');
   return lines.join('\n');
 }

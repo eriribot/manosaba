@@ -501,6 +501,8 @@ export function visibleDirection(view,receipt=true) {
 }
 
 export function parseStageRow(row) {
+  // Treat a full-width separator like the same standalone action in prose.
+  if(/^\s*选项\s*｜/u.test(row))row=row.replace('｜','|');
   const [first,...parts] = row.split('|'), head = first.trim();
   if (!parts.length) return {kind:'plain',text:row};
   if (controls.has(head)) {
@@ -620,7 +622,7 @@ export function mieSceneText(text,mode='prose'){
   // quoted in a driver, a parallel scene or the archive is never authoritative.
   const cuts=mode==='cuts' || mode==='cutPositions'?[]:null;
   const status=mode==='status'?[]:null;
-  const keepLines=mode==='positions' || mode==='cutPositions',settlement=mode==='settlement' || !!status;
+  const keepLines=mode==='positions' || mode==='cutPositions',settlement=mode==='settlement' || mode==='events' || !!status;
   const source=text.replace(/<!--[\s\S]*?(?:-->|$)/gu,part=>keepLines?part.replace(/[^\n]/gu,''):'');
   const visible=withoutPresetNotes(source.replace(/<StatusPlaceHolderImpl\s*\/?>/giu,''),{settlement,mie:true,keepLines,requireComplete:!!status,
     onBlock:(cuts || status) && ((tag,offset,body)=>{
@@ -683,7 +685,15 @@ export function mieSceneText(text,mode='prose'){
   const tail=visible.slice(last.index+last[0].length).trim();
   // Only the writer's own trailing receipt can follow the visible scene.
   // Leave duplicate/invalid reports to progressReport's existing checks.
-  const extra=tail.replace(/<(StoryEvent|progress)\b[^>]*>[\s\S]*?<\/\1\s*>/giu,'').trim();
+  const extra=tail.replace(/<(StoryEvent|progress)\b[^>]*>[\s\S]*?<\/\1\s*>/giu,'').replace(/^[ \t]*选项\s*[|｜][^\r\n]*$/gmu,'').trim();
+  if(mode==='events' && extra){
+    // Some presets append a footer after the receipt. Only take the complete
+    // leading run of allowed blocks. Never search an unknown note for rewards.
+    const block=/(?:<(StoryEvent|progress)\s*>[\s\S]*?<\/\1\s*>|选项\s*[|｜][^\r\n]*)\s*/iyu;
+    let end=0;
+    while(block.exec(tail))end=block.lastIndex;
+    return story+'\n'+tail.slice(0,end);
+  }
   return tail && !extra?story+'\n'+tail:story;
 }
 
@@ -731,8 +741,9 @@ export function mieParallelCuts(text,playerName){
 }
 
 // Settlement tags belong outside the performed script, planning and preset notes.
-export function floorSettlementTags(text) {
-  return withoutPresetNotes(mieSceneText(text,'settlement') ?? (text || ''),{settlement:true})
+export function floorSettlementTags(text,events=false) {
+  const raw=mieSceneText(text,events?'events':'settlement') ?? (text || '');
+  return withoutPresetNotes(events?raw.replace(/<!--[\s\S]*?(?:-->|$)/gu,''):raw,{settlement:true,mie:events})
     .replace(/<StatusPlaceHolderImpl\s*\/?>/gi,'')
     .replace(/<ManosabaPlay\b[^>]*>[\s\S]*?(?:<\/ManosabaPlay\s*>|$)/gi,'');
 }
@@ -775,31 +786,27 @@ export function caseProgressLabel(chapter,kind,done=[],phase='') {
   const adv=/_(Adv\d+)$/u.exec(scene?.source)?.[1];
   return adv?adv+'.'+kind:kind;
 }
-export const playerStatRules = '能力可取知识、勇气、灵巧、体贴、魅力，每项一次 1～3 点，每楼合计至多 5 点。只记录已发生的具体行动，普通对话、计划和待选行动省略。';
-export const playerEventGuide = '男主确实在本楼锻炼能力时，记 {"action":"stat","stat":"知识","amount":2,"text":"核对了三份证词的时间差"}。'+playerStatRules+'男主居所或处境确实改变时，记 {"action":"player_status","room":"新居所","status_note":"已发生的变化"}，只填发生变化的字段。';
-// The disabled compatibility template stays byte-identical to the source book.
-// Only a live writer request uses the current evidence policy.
-const relationshipJudgment='正文写完后，逐人按她当面对男主流露的言行结算，好感与信任分别判断，可同楼同增、同减或一升一降：'+
-  '好感增用 affection。她觉得和男主相处舒服、喜欢他顾及自己的感受、想再和他多待一会儿，或借留座、等同行、受照顾害羞等机会亲口流露对他的在意，就记 low，不必等到暧昧或告白。主动关心安危或展露脆弱 mid，深厚依恋 high。例行结伴、共看屏幕、谈论线索和普通征询本身不加好感。'+
-  '好感减用 hurt（受冷落刺伤 low，被利用或戳痛处而疏远 mid，背叛决裂 high；害羞嘴硬、吃醋拌嘴、傲娇挖苦不记 hurt，暗含在意可记 affection low；礼貌道谢、旁观或获救本身不加好感）。'+
-  '采信或托付用 trust（认可具体判断、决定照建议做 low，交托要事 mid，托付性命 high）。单纯放松、被逗笑或道谢不足以证明信任。失信起疑用 distrust（敷衍可疑 low，隐瞒要事 mid，构陷背约 high）。'+
-  '她采纳建议又主动约下次见面时，信任看她采纳了什么，好感看她为何想再见。没有相应表现时两项都允许不变。';
-const spokenChanges=relationshipJudgment+
-  '必须检查本楼主线中每个实际回应男主的人，先看她对他本人的好感，再看她对其判断的信任。有几人符合就必须逐人写全，不得只报主角、搭档或最后发言者。不能用 trust 代替 affection，好感和信任都有依据时必须分别提交，不能二选一。只报直接变化，不代算连带加分。'+
-  '每人每轴最多一条。上述四种变化逐条给 quote（本人对男主的连续原话）。有明确诱因时另给 causeQuote（本楼主线同场更早的男主原话或描写他行动的旁白，逐字摘取能辨认的一段，勿改写或借用往事，找不到就省略）。示例：'+
-  '[{"action":"affection","id":"甲的全名","level":"low","quote":"跟你一起查还挺开心的"},{"action":"trust","id":"甲的全名","level":"low","causeQuote":"我核过这条规则","quote":"照你说的办"},{"action":"affection","id":"乙的全名","level":"mid","causeQuote":"他揉了揉受伤的手腕","quote":"我真的很担心你"}]。用本人全名和本楼原话，不照抄示例。';
-export const relationshipEventGuide=(witness=true,pair=true,{legacyTemplate=false,solo=false,axesOnly=false}={})=>
-  solo ? relationshipJudgment+'男主独处时不补写他人的反应。没有直接交流，两项都不记。' :
-  axesOnly ? spokenChanges+'只按本楼对男主的直接回应判断。出示证物、质证成立、裁决和本地演出本身不计。确有变化才在正文结束后另起一行写 <StoryEvent>JSON 数组</StoryEvent>，只记上述四种变化。' :
-  '有实质变化才写，全部合用一个 <StoryEvent> 数组。stat 的 text 写具体行动，'+
-  (legacyTemplate?'可用 quote 附正文原句。':'quote 可省略，引用时照录同一行连续原文。')+
-  (legacyTemplate?'少女亲口表达变化时，照录她的连续原话，如 {"action":"trust","id":"角色全名","level":"low","quote":"本楼逐字原句"}。'+
-    '采信或托付用 trust，失信 distrust，亲近 affection，受伤疏远 hurt。轻微、明显、重大分别用 low、mid、high。':spokenChanges)+
-  '明确提防男主用 watch，解除警戒 stand_down，接受单独安抚 comfort。'+
-  (witness?'affection 可附 witnesses，限此前同场发言且亲眼目睹的少女姓名数组，由舞台计算独占欲。':'')+
-  (pair?'两名既有搭档彼此履约或决裂才记 closer 或 rift，另填 other 为对方姓名、reply 为对方原话。':'')+
-  (legacyTemplate?'每人每项每楼至多一次，一句不多记。':'')+
-  '闲聊、猜测、心声不计。心锁由地图结算，不提交 secret、break、ritual 或数值补丁。';
+export const playerStatRules = '能力可取知识、勇气、灵巧、体贴、魅力，每项一次 1～3 点，每楼合计至多 5 点。普通对话、计划和待选行动本身没有成长。';
+export const playerEventGuide = '【男主】他实际做了什么，哪项能力得到了锻炼？有依据的成长用 {"action":"stat","stat":"知识","amount":2,"text":"核对了三份证词的时间差"}，amount 为整数。'+playerStatRules+
+  '居所或处境确有变化时，player_status 只含发生变化的字段，如 {"action":"player_status","room":"新居所","status_note":"已发生的变化"}。';
+// The outer layout differs between presets. Keep exactly one shared contract for the payload.
+export const eventReceipt='每楼恰好一个 <StoryEvent>JSON 数组</StoryEvent>，最多 32 项。标签内只有数组，不含代码围栏或分析。没有有效事件也返回 <StoryEvent>[]</StoryEvent>。';
+const relationshipJudgment='【本楼关系复核】以本楼主线为准。每位在场少女的回应里，哪些话流露了亲近或疏远，哪些话表明采信或起疑？好感与信任分别判断，可同增、同减或方向相反，两项都允许不变。\n'+
+  '好感增用 affection。亲口流露在意、想多相处 low，主动关心安危或展露脆弱 mid，深厚依恋 high。礼貌道谢、旁观或获救本身不加好感。受冷落刺伤、被利用而疏远、背叛决裂依次为 hurt 的 low、mid、high。害羞嘴硬、吃醋拌嘴不记 hurt。\n'+
+  '采信或托付用 trust。认可具体判断并照做 low，交托要事 mid，托付性命 high。失信起疑用 distrust，敷衍可疑 low，隐瞒要事 mid，构陷背约 high。单纯放松或道谢不足以证明信任。';
+const spokenChanges=relationshipJudgment+'每个有依据的人都单独记录，好感和信任都有依据时分两条提交，trust 只代表信任，affection 只代表好感。\n'+
+  '每人每项至多一条。id 为本人全名，quote 是她本楼同一行的连续原话，保留标点，不含署名、旁白或心声。以上四项用 level 分档。明确诱因可用 causeQuote 摘录此前同场男主的话或写他行动的旁白。例如 [{"action":"trust","id":"角色全名","level":"low","quote":"照你说的办"},{"action":"affection","id":"角色全名","level":"mid","quote":"你手还在抖，我有点担心你"}]。';
+export function relationshipEventGuide(witness=true,pair=true,{solo=false,axesOnly=false}={}){
+  if(solo)return relationshipJudgment+'男主独处，没有直接交流，两项都不记。';
+  if(axesOnly)return spokenChanges+'本次仅结算上述四项。出示证物、质证成立、裁决和本地演出本身不计。';
+  return [spokenChanges,
+    '【警戒】她允许男主做的事和原先有什么不同？新把他当成威胁用 watch。解除误会后亲口撤回监视、允许靠近或放他进门用 stand_down，哪怕嘴上仍在呛他。仅仅同处一室不计。例 {"action":"stand_down","id":"角色全名","quote":"不用再盯着你了"}。',
+    '【独占欲】谁目击了亲近，谁接受了安抚？'+(witness?'此前同场发过言、好感已达35且亲眼目睹的少女，列在获好感者的 affection 项里，如 "witnesses":["目击者全名"]。好感实增才带动目击者的独占欲。':'目击者好感未到35时，旁观不增加独占欲。')+
+      '本人亲口接受男主单独安抚用 comfort，和 watch 一样带 id、quote。普通关心或心声不计。',
+    pair?'【百合值】既有搭档的两句原话是否互相印证？同场履约或和解用 closer，明确失约反目用 rift。双方合记一条，如 {"action":"closer","id":"甲的全名","quote":"我来守约了","other":"乙的全名","reply":"我也说到做到"}。普通同框或缺一方原话不计。':'',
+    '数值、连带变化和心锁由舞台结算。stat 的 text 写具体行动，quote 可省略。'
+  ].filter(Boolean).join('\n');
+}
 export const playBlock = text => typeof text==='string' &&
   /<ManosabaPlay\s*>([\s\S]*?)<\/ManosabaPlay\s*>/i.exec(withoutPresetNotes(mieSceneText(text) ?? text));
 export function floorProse(text) {
@@ -814,6 +821,31 @@ export function originalFloorProse(text) {
 }
 export function extractStoryProse(raw) {
   return typeof raw==='string'?storyFromVisibleText(withoutPresetNotes(mieSceneText(raw) ?? raw)):'';
+}
+const choiceLine=/^选项\s*[|｜]\s*(.+)$/u;
+// Trial controls belong to the stage. Reject them before a choice can
+// hold the scene open, even when an older preset emits them as text.
+const stageAction=/^(开始质证|自主指认|修正陈述|申请裁决|调取核验后裁决|继续质证|写下自己的行动|尋問を始める|結論を示す|訂正する|判決を求める|取寄せて検証後に判決|尋問を続ける|自分の行動を書く)$/u;
+export function isPlayerChoice(label){
+  return typeof label==='string' && !!label.trim() && label.length<=200 &&
+    !/^\s*\[|【\s*导演指令\s*[：:]|[|｜\r\n]/u.test(label) && !stageAction.test(label.trim());
+}
+export function floorChoices(text) {
+  if (typeof text!=='string' || !text.includes('选项')) return [];
+  const source=withoutPresetNotes(mieSceneText(text,'settlement') ?? text,{settlement:true})
+    .replace(/<ManosabaPlay\b[^>]*>[\s\S]*?(?:<\/ManosabaPlay\s*>|$)/gi,'')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g,'')
+    .replace(/<pic\b[^>]*\/\s*>|<pic\b[^>]*>[\s\S]*?(?:<\/pic\s*>|$)/giu,'')
+    .split(/<(?:StoryEvent|progress)\b/iu,1)[0]
+    .replace(/<\/?(?:content|now_plot|evidenceLog|bbs_start|bbs_end|bbs_items|bbs_vars)(?:\s[^>]*)?\/?>/gi,'');
+  const list=[];
+  for (const raw of source.replace(/\r\n?/g,'\n').split('\n')) {
+    const label=choiceLine.exec(raw.trim())?.[1]?.trim();
+    if (!isPlayerChoice(label) || list.includes(label)) continue;
+    list.push(label);
+    if (list.length>=8) break;
+  }
+  return list;
 }
 function storyFromVisibleText(visible) {
   let text=visible
@@ -830,7 +862,7 @@ function storyFromVisibleText(visible) {
   text = text
     .replace(/<\/?(?:content|now_plot|evidenceLog)(?:\s[^>]*)?>/gi, '')
     .replace(/\r\n?/g, '\n')
-    .split('\n').map(l => l.trim()).filter(l => l && !/^[（(【\[]\s*第\s*\d+\s*楼\s*[）)】\]]$/u.test(l)).join('\n');
+    .split('\n').map(l => l.trim()).filter(l => l && !/^[（(【\[]\s*第\s*\d+\s*楼\s*[）)】\]]$/u.test(l) && !choiceLine.test(l)).join('\n');
   return text;
 }
 
@@ -1162,7 +1194,7 @@ export function protocolSections(terms = {}) {
     ['演出语法与事件格式', [
       '# 魔裁百破 · 单 API 楼层演出手册',
       '',
-      '> 每条助手回复输出且只输出一个完整的 `<ManosabaPlay>...</ManosabaPlay>` 块（半角 `|` 分隔字段、半角 `=` 传参），块内保持原文故事密度与角色声线，不写块外多余解释。如本楼产生新事实事件，在 `</ManosabaPlay>` 后另附可选 `<StoryEvent>[...]</StoryEvent>` JSON 数组。',
+      '> 每条助手回复的剧情正文放在一个完整的 `<ManosabaPlay>...</ManosabaPlay>` 块内（半角 `|` 分隔字段、半角 `=` 传参）。块内保持故事密度与角色声线。事件数组和进度行在演出块外，顺序以本楼指引为准。',
       '',
       '## 指令速查表',
       '| 演出内容 | 一行怎么写 | 效果 |',
@@ -1179,7 +1211,6 @@ export function protocolSections(terms = {}) {
       '| 日常走位、单人与同框 | `单人|紫藤亚里沙`、`同框|艾玛,汉娜`、`走位|雪莉|靠近` | `单人` 切干净单人居中立绘；`同框` 排双人；`同框|无` 清场留空镜 |',
       '| 日常遮罩分镜（极克制） | `分镜|蕾雅|横切入`、`叠镜|汉娜|左斜切`、`收镜|全部` | **仅在底镜已有他人时**偶尔做突发插话/瞥视（整楼 0～2 次）；绝不在空屋给单人套分镜 |',
       '| 过场 / 震屏 / 框体 | `过场|闪白`、`过场|黑场`、`过场|恢复`、`震屏|中`、`对话样式|直播` | 全屏闪白/闪红/黑场、画面震动、切换默认/简约/直播弹幕框 |',
-      '| 玩家选项 | `选项|先去检查画室的调色盘。` | 楼末列出供玩家直接点选的行动（最多 8 条） |',
       '',
       '## 参数与画面连续规则',
       '| 参数 | 可用值 | 写法与继承 |',
@@ -1196,17 +1227,12 @@ export function protocolSections(terms = {}) {
       '- **演出核心四原则**：① **90% 具名对白直接用正常立绘**：谁说话就让谁切出正常立绘，不用写多余开窗指令；日常底镜自动保持 1～2 人（绝不挤 3 人），想突出单人写 `单人|角色`，双人对谈写 `同框|甲,乙`。② **绝不在空背景/单人底镜上套 `分镜`，也不同侧叠镜**：画面里没有其他人或只有发言人自己时，严禁用 `横切入`/`左斜切`/`右斜切` 代替普通单人立绘；`分镜` 仅在底镜已有他人且需要突发打断/远景瞥视时偶尔使用（整楼最多 0～2 次），切回他人前立刻 `收镜|全部`。③ **`画外` 只用于真画外音或听者反应镜**：门外/通风口发声或镜头刻意停在听者表情上时写 `角色|画外|台词`，常规对话让发言人切立绘。④ **高密度精细表情与主动切 BGM（分镜克制 ≠ 表情偷懒）**：每位角色出场与每次语气、微情绪起伏都积极切换表内精细表情与脸色（含典狱长 `无语/严肃/惊讶/冒汗`），绝不一张默认脸演完全楼；但**严禁把 `脸色发白` 或安安 `病态` 用于普通大病初愈、疲倦或拌嘴吐槽**，情绪平复后及时写 `脸色=平复`；同时随气氛转折主动用 `音乐|曲名` 换曲。',
       '- 玩家发言用 `玩家|台词`，在对话发生的位置保留玩家原句或玩家已指定的台词。动作写作旁白，场外编排指令留在正文外。',
       '- 日常范例（空镜起手 → 单人入镜 → 画外应答留看听者反应）：',
-      '```text\n<ManosabaPlay>\n场景|会客厅\n音效|惊愕\n旁白|天花板的铁百叶哗啦作响，几根白羽飘落。\n音乐|典狱长广播\n典狱长|画外|咳咳——吵什么呢，关于这位特殊囚犯，本座来说清楚。\n典狱长|站位=中|这位可是本座亲自挑来的变数呀。\n紫藤亚里沙|表情=怒斥|站位=中|你这臭鸟少打哑谜！男的怎么会混进魔女牢！？\n表情|紫藤亚里沙|惊讶\n典狱长|画外|因为“她”体内的东西，比你们想的更有趣呢。\n选项|追问典狱长口中的“变数”\n选项|先安抚情绪紧绷的亚里沙\n</ManosabaPlay>\n```',
+      '```text\n<ManosabaPlay>\n场景|会客厅\n音效|惊愕\n旁白|天花板的铁百叶哗啦作响，几根白羽飘落。\n音乐|典狱长广播\n典狱长|画外|咳咳——吵什么呢，关于这位特殊囚犯，本座来说清楚。\n典狱长|站位=中|这位可是本座亲自挑来的变数呀。\n紫藤亚里沙|表情=怒斥|站位=中|你这臭鸟少打哑谜！男的怎么会混进魔女牢！？\n表情|紫藤亚里沙|惊讶\n典狱长|画外|因为“她”体内的东西，比你们想的更有趣呢。\n</ManosabaPlay>\n```',
       '',
-      '## 可选 `<StoryEvent>` 事件格式',
-      '在 `</ManosabaPlay>` 后另写可选 `<StoryEvent>[...]</StoryEvent>`（最多 32 项），只记本楼已发生事实，无新事实时省略。',
-      '- 人物事件字段：`action`、`id`（少女姓名/简称/ID）、可选 `text`（一句事实）；典狱长与看守无囚犯档案。',
-      '- 支持的 `action`：' + Object.entries(personalEvents).map(([action,meaning]) => '`' + action + '`（' + meaning + '）').join('、') + '。',
-      '- '+playerEventGuide,
-      '- `trust` 的 `level` 取 `low` / `mid` / `high`，可选 `witnesses`（在场目击少女姓名数组）；`clock` 写 `period`（' + periods.join('、') + '）。数值与门槛由舞台真代码结算。',
-      '- 主角身份概况记作 `???`，仅在本楼当面证实主角身份时才记 `{"action":"reveal_identity","identity":"身份名","quote":"“逐字照录整拍原句”"}`（猜测、提问、否认或他人自我介绍一律省略）。',
-      '- 普通闲聊、口头计划与待选行动不发 `<StoryEvent>`；严禁输出旧版变量补丁标签或整份变量表。',
-      '```json\n<StoryEvent>[{"action":"trust","id":"樱羽艾玛","level":"mid","witnesses":["二阶堂希罗"],"text":"艾玛把信交给了玩家"},{"action":"clock","period":"傍晚"}]</StoryEvent>\n```',
+      '## 舞台事件格式',
+      '剧情正文结束后的结算范围由本楼指引确定。事件合用一个 JSON 数组，零变化对应空数组。典狱长与看守没有囚犯档案。',
+      '- 主角身份概况记作 `???`。当面证实身份时才有 `{"action":"reveal_identity","identity":"身份名","quote":"逐字照录整拍原句"}`，猜测、提问和否认均不计。',
+      '- 普通闲聊、口头计划和待选行动本身不产生变化。旧版变量补丁和整份变量表不参与结算。',
     ].join('\n')],
     ['角色立绘表情与手势调用表', [
       '# 角色立绘、精细表情与手势调用表',

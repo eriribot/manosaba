@@ -1,4 +1,4 @@
-import {playerTextWithoutPlan} from './manosaba-ai-protocol.js';
+import {floorProse,playBlock,playerTextWithoutPlan} from './manosaba-ai-protocol.js';
 
 // A cancelled overswipe can leave the cursor just beyond the persisted takes.
 // Display a matching take without changing ST's cursor during generation.
@@ -28,15 +28,61 @@ function cleanExtra(extra) {
   return copy;
 }
 
-export async function editPlayerMessage(host,index,message,{version,raw,original,text},isCurrent) {
-  if (!message?.is_user || message.is_system || index<=0 || typeof text!=='string' || !text.trim() ||
+// The transcript is a projection and cannot be written back over an Izumi
+// envelope or stage cues. Edit an exact source span, or show the raw version
+// explicitly when the visible lines are interleaved with hidden material.
+const noteMarker=/【原注 (\d+)】/gu;
+function editSource(raw,full){
+  const notes=[];
+  if(full || raw.match(noteMarker))return {source:raw,notes};
+  const source=raw.replace(/<tucao(?:\s[^>]*)?>[\s\S]*?<\/tucao\s*>/giu,note=>'【原注 '+notes.push(note)+'】');
+  return {source,notes};
+}
+export function replyDraft(raw,full=false){
+  if(!full){
+    const {source}=editSource(raw,false);
+    const body=playBlock(source)?.[1]?.trim() || floorProse(source);
+    const first=body && source.indexOf(body);
+    if(body && first>=0 && first===source.lastIndexOf(body))
+      return {original:body,from:first,full:false};
+  }
+  return {original:raw,from:0,full:true};
+}
+
+export function editPlayerMessage(host,index,message,change,isCurrent){
+  if(!message?.is_user || playerWords(message)!==change.original)return false;
+  return writeMessage(host,index,message,change,isCurrent);
+}
+
+export function editReplyMessage(host,index,message,change,isCurrent,prepare){
+  if(!message || message.is_user || typeof change.raw!=='string' || typeof change.text!=='string')return false;
+  const {original,from,full}=replyDraft(change.raw,change.full);
+  if(original!==change.original || !change.text.trim() || change.text.trim()==='...')return false;
+  const {source,notes}=editSource(change.raw,full);
+  let text=source.slice(0,from)+change.text+source.slice(from+original.length);
+  if(notes.length){
+    if(String(source.match(noteMarker))!==String(text.match(noteMarker)))return false;
+    text=text.replace(noteMarker,(_,id)=>notes[Number(id)-1]);
+  }
+  if(!playBlock(text)?.[1]?.trim() && !floorProse(text))return false;
+  return writeMessage(host,index,message,{...change,original:change.raw,text},isCurrent,prepare);
+}
+
+async function writeMessage(host,index,message,{version,raw,original,text},isCurrent,prepare) {
+  if (message.is_system || index<=0 || typeof text!=='string' || !text.trim() ||
       host.chat[index]!==message || !isCurrent() || version!==historyVersion(message) ||
-      message.mes!==raw || playerWords(message)!==original || message.swipes?.length &&
+      message.mes!==raw || message.swipes?.length &&
       (message.swipe_id!==undefined && message.swipe_id!==version || message.swipes[version]!==raw)) return false;
   if (text===original) return true;
   const before={mes:message.mes,extra:message.extra,swipes:message.swipes,swipe_info:message.swipe_info};
   const sameTarget=()=>host.chat[index]===message && historyVersion(message)===version;
-  const live=()=>isCurrent() && sameTarget();
+  const live=()=>isCurrent() && sameTarget() && message.mes===text;
+  // The native renderer requires a mounted row (including in virtualised TT).
+  // Offscreen rows read the updated message when the host next mounts them.
+  const paint=()=>{
+    if(typeof document==='undefined' || document.querySelector('#chat .mes[mesid="'+index+'"]'))
+      host.updateMessageBlock(index,message);
+  };
   message.mes=text;
   message.extra=cleanExtra(message.extra);
   if (message.swipes?.length) {
@@ -55,18 +101,19 @@ export async function editPlayerMessage(host,index,message,{version,raw,original
       if (value===undefined) delete message[key];
       else message[key]=value;
     }
-    if (isCurrent()) host.updateMessageBlock(index,message);
+    if (isCurrent()) paint();
     return false;
   };
   // Follow the native 1.19.1 edit sequence. The stage never submits or
   // regenerates a reply as a side effect of changing a historical user turn.
   try {
+    if(prepare && (!await prepare(text) || !live()))return rollback();
     await host.eventSource.emit(host.eventTypes.MESSAGE_EDITED,index);
     if (!live()) return rollback();
-    host.updateMessageBlock(index,message);
+    paint();
     await host.eventSource.emit(host.eventTypes.MESSAGE_UPDATED,index);
     if (!live()) return rollback();
-    await host.saveChat();
+    if(await host.saveChat()===false)return rollback();
     return live();
   } catch (error) {
     rollback();

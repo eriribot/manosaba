@@ -210,7 +210,61 @@ export function renderSpecialHearing(panel,data,actions) {
   scene.append(shade,question,choices,close,intro);panel.replaceChildren(scene);
 }
 
+function profileSettings(){
+  const panel=el('section','ma-arrangement'),form=el('div','ma-director-form ma-profile-form');
+  const row=el('div','ma-arrange-row'),label=el('label','','副导演连接'),select=el('select');
+  label.htmlFor=select.id='ma-director-profile';
+  const status=el('output','ma-arrange-status');
+  status.setAttribute('aria-live','polite');
+  const reload=button('刷新列表','ma-ink-button',()=>run('config'));
+  const test=button('测试连接','ma-ink-button',()=>run('test'));
+  const save=button('保存设置','ma-ink-button',()=>run('save'));
+  const actions=el('div','ma-arrange-actions');
+  row.append(label,select,reload);
+  actions.append(status,test,save);
+  form.append(row,el('p','','在 TT「API 连接 → 连接管理器」保存副模型配置，切回主笔连接，再来这里刷新列表。'),
+    el('p','','测试只发一句测试消息。TT 首次连接自定义地址时，请先核对弹窗里的地址。'),actions);
+  panel.append(form);
+  let controller,ready=false,saved='';
+  function busy(value){
+    reload.disabled=value;
+    select.disabled=save.disabled=value || !ready;
+    test.disabled=select.disabled || !select.value;
+  }
+  select.onchange=()=>{busy(false);status.textContent=select.value===saved?'':'尚未保存';};
+  function reset(){controller?.abort();ready=false;select.replaceChildren();busy(false);}
+  async function run(action){
+    if(action==='config')reset();
+    else if(!ready || save.disabled)return;
+    controller=new AbortController();
+    const {signal}=controller;
+    const profileId=select.value;
+    busy(true);
+    status.textContent=action==='test'?'正在测试，请留意 TT 弹窗…':action==='save'?'正在保存…':'正在读取连接…';
+    try{
+      const result=await directorRequest(action,{profileId},signal);
+      if(signal.aborted)return;
+      if(action==='config'){
+        if(result.provider!=='profiles')throw Error('当前 TT 舞台版本不匹配，请更新角色卡。');
+        select.add(new Option('关闭 · 仅使用主 API',''));
+        for(const p of result.profiles)select.add(new Option(p.name,p.id));
+        select.value=saved=result.profileId;
+        ready=true;
+        status.textContent=!result.available?'请先在 TT 启用连接管理器。':result.missing?'原副连接已失效，请重新选择。':
+          !result.profiles.length?'还没有支持的连接配置。':saved?'副 API 已启用。':'当前使用单 API。';
+      }else if(action==='test')status.textContent='连接成功。'+(saved===profileId?'':'选择尚未保存。');
+      else{
+        saved=result.profileId;
+        status.textContent=saved?'已保存，副 API 已启用。':'已保存，当前使用单 API。';
+      }
+    }catch(err){if(!signal.aborted)status.textContent=err.message;}
+    finally{if(!signal.aborted)busy(false);}
+  }
+  return {panel,refresh:()=>run('config'),reset};
+}
+
 export function createArrangementSettings() {
+  if(typeof __MSB_EMBEDDED__!=='undefined' && __MSB_EMBEDDED__)return profileSettings();
   const panel=el('section','ma-arrangement'), dialog=el('dialog','ma-arrangement-prompt');
   const explain=button('编排说明','ma-ink-button',()=>dialog.showModal());
   dialog.setAttribute('aria-label','GAL 编排说明');

@@ -832,7 +832,7 @@
       version=item.version;
       data=api.read(scope,item.index,item.key,version);
     }
-    floorTitle.textContent=editTarget ? '第 '+editTarget.index+' 楼 · 编辑玩家发言' :
+    floorTitle.textContent=editTarget ? '第 '+editTarget.index+' 楼 · '+editor.getAttribute('aria-label') :
       item ? '第 '+item.index+' 楼' : '尚无聊天楼层';
     const editing=!!editTarget;
     floorStory.parentElement.hidden=editing;
@@ -840,8 +840,7 @@
     updateFloorMap(data);
     editor.hidden=editActions.hidden=!editing;
     editor.readOnly=editCancel.disabled=working;
-    editSave.disabled=busy || working || !editor.value.trim() || !editing ||
-      editTarget.key!==item?.key || editTarget.index!==item.index || editor.value===editTarget.original;
+    editSave.disabled=!editing || invalidEdit();
     floorDelete.parentElement.hidden=editing || !!deleteTarget;
     floorStory.hidden=floorRaw.hidden=!data;
     floorStory.setAttribute('aria-pressed',String(!viewRaw));
@@ -858,6 +857,7 @@
     if (floorText.textContent!==words) floorText.textContent=words;
     floorDelete.hidden=!item;
     floorEdit.hidden=!data?.editable || !api.edit;
+    floorEdit.textContent=item?.user?'编辑发言':viewRaw || data?.draft?.full?'编辑 AI 原文':'编辑回复';
     floorReplay.hidden=!data?.performanceNode;
     floorReplay.title=item?.current && version===item.version?'从楼首重播，读完后继续行动':'只读回看，不切换当前楼';
     floorRestore.hidden=!data?.replayable || !!(reel?.loading || reel?.failed || reel?.guide);
@@ -900,12 +900,18 @@
   });
   floorEdit.onclick=()=>{
     const {api,scope}=floorAPI();
-    if(!api?.edit || !picked?.user || working)return;
+    if(!api?.edit || !picked || working || historyBusy)return;
     const data=api.read(scope,picked.index,picked.key,version);
     if(!data?.editable)return;
-    editTarget={...picked,version,raw:data.raw,original:data.story};
-    editor.value=data.story;
-    floorNotice.textContent='只修改这条发言。已有回复保留，不会自动重发。';
+    const full=!picked.user && (viewRaw || data.draft?.full);
+    const original=picked.user ? data.story : full ? data.raw : data.draft.original;
+    editTarget={...picked,version,raw:data.raw,original,full,performanceNode:data.performanceNode};
+    editor.setAttribute('aria-label',picked.user?'编辑玩家发言':full?'编辑 AI 原文':'编辑 AI 回复');
+    editor.value=original;
+    editor.setSelectionRange(0,0);
+    editor.scrollTop=0;
+    floorNotice.textContent=picked.user?'只修改这条发言。已有回复保留，不会自动重发。':
+      (full?'原文含演出或结算标签，请保留所需标签。':'每段另起一行，保留说话人和原注标记。')+'只改本版，不重发。双 API 可另点「重试副导演」。';
     refreshHistory();
     editor.focus();
   };
@@ -916,9 +922,19 @@
     refreshHistory();
     floorEdit.focus();
   };
+  function missingNote(){
+    const notes=value=>String(value.match(/【原注 \d+】/gu));
+    return editTarget && !editTarget.user && !editTarget.full && notes(editor.value)!==notes(editTarget.original);
+  }
+  function invalidEdit(){
+    return historyBusy || working || !editTarget || !editor.value.trim() || missingNote() ||
+      editor.value===editTarget.original.replace(/\r\n?/g,'\n') ||
+      picked?.key!==editTarget.key || picked.index!==editTarget.index || picked.version!==editTarget.version;
+  }
   editor.oninput=()=>{
-    editSave.disabled=historyBusy || working || !editTarget || !editor.value.trim() || editor.value===editTarget.original ||
-      picked?.key!==editTarget.key || picked.index!==editTarget.index;
+    if(missingNote())floorNotice.textContent='请保留每个【原注】标记及其顺序。';
+    else if(floorNotice.textContent.startsWith('请保留每个'))floorNotice.textContent='';
+    editSave.disabled=invalidEdit();
   };
   editor.onkeydown=event=>{
     if(!event.isComposing && (event.ctrlKey || event.metaKey) && event.key==='Enter'){
@@ -928,7 +944,7 @@
   };
   editSave.onclick=async()=>{
     const {api,scope}=floorAPI(), item=editTarget;
-    if(!api?.edit || !item || working || !editor.value.trim())return;
+    if(!api?.edit || invalidEdit())return;
     working=true;
     floorNotice.textContent='正在保存…';
     refreshHistory();

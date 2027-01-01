@@ -675,18 +675,21 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
   }
   function lukerStep(who,installer) {
     const manual=who.manual || !installer.enableLuker;
-    present(who.enabled?'请重启 Luker':'请启用服务端插件',
+    const first=!who.installed;
+    present(who.enabled?'请重启 Luker':first?'请先启用服务端插件':'请启用服务端插件',
       who.enabled?'保存进度，完全退出并重新打开 Luker，再回到原聊天。':
-      manual?'打开「账户 → 用户管理 → 配置」。看到 config.yaml 时需要先修改开关，再点保存。':
+      manual?'打开「账户 → 用户管理或管理员面板 → 后端 → 配置」，按当前界面设置并保存。':
+      first?'当前账号是管理员。Luker 要求先开启服务端插件，保存后重启，再安装魔裁。':
       '服务插件已安装。确认后只开启「服务端插件」开关，保存后需要重启。');
     if(!who.enabled && who.others.length)details.textContent='开启后还会加载以下插件，请先核对\n'+who.others.join('、');
-    if(who.enabled)group('patch','已找到服务目录','Luker','plugins/manosaba');
-    else if(manual) {
+    if(who.enabled) {
+      if(!first)group('patch','已找到服务目录','Luker','plugins/manosaba');
+    } else if(manual) {
+      group('patch','有「扩展与插件」时','','打开「服务端插件」并保存。无需开启自动更新。');
       const control=group('edit','只有 config.yaml 时','','找到 enableServerPlugins，把 false 改为 true 后保存。已经是 true 就直接重启。不要改路径或自动更新项。');
       el(control.previousElementSibling,'code','enableServerPlugins: true','ms-command');
-      group('patch','有「扩展与插件」时','另一种界面','打开「服务端插件」并保存，无需编辑文本。');
     } else {
-      group('patch','开启服务端插件','Luker','若当前版本没有一键开关，可点「手动设置」查看配置方法。');
+      group('patch','开启服务端插件','Luker','仅在信任现有插件时开启。确认后只保存这一项，也可点「手动设置」。');
       action(buttons,'确认开启服务端插件',async event=>{
         if(!event.isTrusted)return;
         const id=++serial;busy=true;
@@ -704,7 +707,8 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       },true);
       action(buttons,'手动设置',()=>lukerStep({...who,manual:true},installer));
     }
-    group('screen','重启后下载资源','下一步','完全退出再打开 Luker，回到「安装与资源」下载画质包。');
+    if(first)group('screen','重启后安装魔裁','下一步','回到原卡，打开「安装与资源」，点「安装扩展程序」。');
+    else group('screen','重启后下载资源','下一步','完全退出再打开 Luker，回到「安装与资源」下载画质包。');
     again(buttons,who.enabled);
   }
   function gitStep(who) {
@@ -721,6 +725,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       again();return;
     }
     const luker=who.kind==='luker',termux=who.kind==='termux';
+    if(luker && who.enableFirst)return lukerStep(who,installer);
     const mobileFolder=termux && installer.choose && installer.inspect;
     if(!who.installed) {
       present(who.serverAdmin?'服务器首次安装':'首次安装',who.serverAdmin?
@@ -730,7 +735,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       group('patch',luker?'安装服务插件':'安装扩展程序','第 1 步','由酒馆获取「魔裁百破」服务安装器。');
       group('folder',who.serverAdmin?'在服务器安装服务':luker?'检查插件开关':termux && !mobileFolder?'完成服务安装':'选择酒馆文件夹','第 2 步',
         who.serverAdmin?'选择「Linux 直装」或「Docker 容器」，按提示在对应的终端执行。':
-        luker?'确认开启服务端插件并保存。':mobileFolder?'从左上角菜单进入 Termux，选 SillyTavern。授权后自动安装。':
+        luker?(who.enabled?'已开启，无需再次设置。':'安装后确认开启服务端插件并保存。'):mobileFolder?'从左上角菜单进入 Termux，选 SillyTavern。授权后自动安装。':
         termux?'建议用支持选择文件夹的手机浏览器打开本机酒馆。':'选择放着 Start.bat 的文件夹，确认后写入服务插件。');
       group('screen','重启酒馆','第 3 步','回到原聊天，选择画质并下载资源。');
       action(buttons,'安装扩展程序',async event=>{
@@ -1653,6 +1658,18 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       const job = s.job;
       const error = job?.phase === 'error' && (job.message || errors[job.code]);
       if (s.ready) {
+        // 卡片助手和独立安装器仍能显示引导，禁用的账号扩展自身没有执行机会。
+        const disabled=win.SillyTavern?.getContext?.()?.extensionSettings?.disabledExtensions;
+        if (!error && !win.manosabaService && Array.isArray(disabled) && disabled.includes('third-party/manosaba-stage')) {
+          present('请启用舞台扩展','云端舞台资源已就绪。当前账号关闭了「魔裁百破 · 本地舞台」，聊天里可能只显示正则内容。');
+          // 账号舞台尚未加载时，管理按钮和关闭键不能依赖素材请求成功。
+          dialog.removeAttribute('data-art');
+          group('screen','回到原聊天','保存草稿后','在「扩展 → 管理扩展程序」勾选「魔裁百破 · 本地舞台」，关闭面板并刷新。无需重新导卡或下载资源。');
+          const manage=doc.getElementById('extensions_details');
+          if (manage) action(buttons,'管理扩展程序',()=>{close();manage.click();},true);
+          again();
+          return;
+        }
         if (!show) { close(); return; }
         if (journal && s.updates?.changelog?.length && !error) { openChangelog(s); return; }
         const frame = doc.querySelector('#manosaba-local-stage');

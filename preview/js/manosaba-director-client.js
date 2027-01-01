@@ -6,6 +6,10 @@ export async function directorRequest(action,data={},signal,request=fetch) {
     try {if(host.parent.location.origin!==location.origin)break;host=host.parent;} catch {break;}
   }
   let headers=host.SillyTavern?.getContext?.().getRequestHeaders?.();
+  // The embedded player sends directly to the in-process TT adapter. It
+  // never needs an HTTP session to list or select local connection profiles.
+  if(!headers && typeof __MSB_EMBEDDED__!=='undefined' && __MSB_EMBEDDED__ && request===window.__msbFetch)
+    headers={'Content-Type':'application/json'};
   if(!headers) {
     if(!location.pathname.startsWith('/api/plugins/manosaba/'))throw Error('请在酒馆的魔裁舞台中打开副 API 设置。');
     const token=await request('/csrf-token',{signal,cache:'no-store'});

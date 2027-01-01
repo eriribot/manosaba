@@ -56,7 +56,9 @@ export function branchLoreState(caseState) {
   }
   const pairs=relationshipSnapshot(dossier)?.yuri;
   for(const [key,pair] of Object.entries(pairs || {})){
-    if(!pair.frozen && pair.value!==86)(result.pairs??={})[key]=pair.value;
+    // The first promise also needs an identifiable pair. A shared score of
+    // 86 is a valid starting point, not evidence that the pair is absent.
+    if(!pair.frozen)(result.pairs??={})[key]=pair.value;
   }
   return result;
 }
