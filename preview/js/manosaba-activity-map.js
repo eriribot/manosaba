@@ -110,6 +110,10 @@ export function createActivityMap(back,close) {
     const side=el('section','ma-map-paper'),footer=el('footer','ma-map-footer');
     const hint=el('p','ma-map-hint',checking ? '选择地点，确认后生成现场剧情。查证不消耗行动点。' :
       tour?'和艾玛、雪莉一起走访。每次选一处，也可以告诉她们你想离队。':upcoming?'已散庭。'+dawn+'放风 1 AP，写入草稿不扣点。':'看地图和闲聊免费。活动结束后消耗 1 AP。');
+    const recommended=calendar.recommendation;
+    if(!checking && !tour && recommended && activities.some(a=>a.room===recommended.room && !a.bond)){
+      hint.textContent=(upcoming?dawn:'')+'推荐 '+recommended.label+' · '+recommended.room+'　活动结束扣 1 AP';
+    }
     footer.append(hint);
     if(checking && calendar.canCollect){
       const group=el('div','ma-investigation-actions');
