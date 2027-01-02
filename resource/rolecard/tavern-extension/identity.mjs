@@ -105,10 +105,13 @@ export function prepareWriterHistory(prompt,history,type='normal',scene,limit){
   if(!writerTypes.has(type || 'normal') || !Array.isArray(prompt) || prompt===history)return;
   omitPlayedOpening(prompt,history,type);
   const limits=new Map();
+  const effectiveByNode=new Map();
   for(const item of history || []){
     const child=item?.extra?.manosabaReplyNode, cut=child?.baseline?.courtReadLimit;
     if(child?.confirmed && child.ai && !item.is_user && isStoryMessage(item) && cut?.nodeId && cut.nodeId===child.parentId)
       limits.set(cut.nodeId,cut);
+    if(child?.confirmed && child.ai && !item.is_user && isStoryMessage(item) && typeof child.effectiveHistory==='string' && child.nodeId)
+      effectiveByNode.set(child.nodeId,child.effectiveHistory);
   }
   if(limit?.nodeId)limits.set(limit.nodeId,limit);
   for(const [i,row] of prompt.entries()){
@@ -122,10 +125,16 @@ export function prepareWriterHistory(prompt,history,type='normal',scene,limit){
     }
     if(!row?.extra?.manosabaReplyNode?.ai || row.is_user || row.is_system || typeof row.mes!=='string')continue;
     if(i===prompt.length-1 && ['continue','append','appendFinal'].includes(type))continue;
-    const cut=limits.get(row.extra.manosabaReplyNode.nodeId);
+    const nodeMeta=row.extra.manosabaReplyNode;
+    const effective=typeof nodeMeta.effectiveHistory==='string' ? nodeMeta.effectiveHistory : effectiveByNode.get(nodeMeta.nodeId);
+    if(typeof effective==='string'){
+      if(effective!==row.mes)prompt[i]={...row,mes:effective,...('original_mes' in row && {original_mes:effective})};
+      continue;
+    }
+    const cut=limits.get(nodeMeta.nodeId);
     const text=cut?readPrefix(row.mes,cut):row.mes;
     const prose=scene?.earlyGrounds && !row.extra.edited?earlySetting(text):text;
-    const mes=prose.replace(/<(StoryEvent|progress)\s*>[\s\S]*?<\/\1\s*>/giu,'')
+    const mes=prose.replace(/<(StoryEvent|progress)\b[^>]*>[\s\S]*?<\/\1\s*>/giu,'')
       .replace(/<StatusPlaceHolderImpl\s*\/>\s*$/iu,'');
     if(cut || mes!==row.mes)prompt[i]={...row,mes,...(cut && 'original_mes' in row && {original_mes:mes})};
   }

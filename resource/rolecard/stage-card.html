@@ -197,6 +197,40 @@
   .ma-ledger-confirm {padding:.4rem 0;border-top:1px solid #956b62}
   .ma-ledger-confirm div {justify-content:flex-end;margin-top:.35rem}
   .ma-ledger [hidden] {display:none!important}
+  #ma-variables {box-sizing:border-box;width:min(34rem,calc(100vw - 28px));max-width:none;
+    max-height:calc(100dvh - 26px);padding:0;background:#efe2cd;color:#392225;border:1px solid #956b62;
+    outline:3px double #6f4444;outline-offset:3px;font:15px/1.6 Georgia,"Songti SC",SimSun,serif;overflow:auto}
+  #ma-variables::backdrop {background:#140f13ac}
+  #ma-variables header,#ma-variables footer,#ma-variables label {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+  #ma-variables header {position:sticky;top:0;justify-content:space-between;color:#fff1dc;background:#49232b;padding:.5rem 1rem}
+  #ma-variables h2 {font-size:1.2rem;font-weight:600;line-height:1.4;letter-spacing:.13em;margin:0}
+  #ma-variables section {padding:.9rem 1.1rem .85rem}
+  #ma-variables p {margin:0 0 .65rem;white-space:pre-line;overflow-wrap:anywhere}
+  #ma-variables label {font-weight:bold;border-top:1px solid #bfa689;padding-top:.7rem;cursor:pointer}
+  #ma-variables input {accent-color:#722b38;width:18px;height:18px}
+  #ma-variables output {display:block;color:#612734;white-space:pre-line;overflow-wrap:anywhere}
+  #ma-variables output:not(:empty) {background:#fcf0dc;border-left:3px solid #793e49;padding:.55rem .7rem}
+  #ma-variables details {background:#f8ecd8;margin-bottom:.6rem;padding:.35rem .75rem;color:#52342c;font-size:.9rem}
+  #ma-variables details summary {cursor:pointer;font-weight:bold}
+  #ma-variables details div {white-space:pre-line;overflow-wrap:anywhere;border-top:1px solid #caad8f;padding-top:.3rem;margin-top:.3rem}
+  #ma-variables small {display:block;color:#664e46;margin:.2rem 0 .65rem;font-size:13px}
+  #ma-v-note {margin:.55rem 0 0!important}
+  #ma-v-position {font-weight:600}
+  #ma-variables footer {justify-content:flex-end;padding:.75rem 0 0}
+  #ma-variables button {min-height:40px;cursor:pointer;font:inherit;color:#562732;border:1px solid #956b62;background:#f9edd9;padding:.25rem .7rem}
+  #ma-variables button.primary {color:#fff1dd;background:#642b34}
+  #ma-variables button:disabled {opacity:.6;cursor:default}
+  #ma-variables button:enabled:hover {box-shadow:inset 0 0 0 2px #cb9c6b}
+  #ma-variables :focus-visible {outline:2px solid #c78149;outline-offset:2px}
+  @media (max-height:480px) and (min-width:620px) {
+    #ma-variables {width:min(44rem,calc(100vw - 28px));line-height:1.4}
+    #ma-variables section {padding:.55rem 1rem}
+    #ma-variables header {padding:.22rem .85rem}
+    #ma-variables p,#ma-variables small {margin-bottom:.3rem}
+    #ma-variables label {padding-top:.35rem}
+    #ma-variables footer {padding-top:.4rem}
+  }
+  #ma-variables [hidden] {display:none!important}
   .ma-controls {
     --ma-button-highlight:url('/api/plugins/manosaba/resource/RepoPublic/UI_Common/ButtonBase_Highlighted.png');
     display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;box-sizing:border-box;
@@ -290,6 +324,7 @@
           <div class="ma-ledger-modes">
             <button id="ma-ledger-story" type="button" aria-pressed="true">剧情正文</button>
             <button id="ma-ledger-raw" type="button" aria-pressed="false">AI 原文</button>
+            <button id="ma-ledger-variables" type="button" hidden>变量核对</button>
             <select class="ma-ledger-versions" aria-label="回复版本" hidden></select>
           </div>
         </div>
@@ -322,6 +357,24 @@
         </footer>
       </section>
     </div>
+  </dialog>
+  <dialog id="ma-variables" aria-labelledby="ma-variable-heading">
+    <header><h2 id="ma-variable-heading">变量核对</h2><button type="button" id="ma-v-close">返回</button></header>
+    <section>
+      <p id="ma-v-position"></p>
+      <p id="ma-v-diff"></p>
+      <details id="ma-v-fields" hidden><summary>查看对齐前后的值</summary><div></div></details>
+      <label><input type="checkbox" id="ma-v-auto">新楼由副 API 核对案件和时间</label>
+      <small>只对当前聊天生效。自由行动时，副 API 会另收一次本楼正文和本案条件。特别羁绊、查证、庭审和回放跳过。</small>
+      <output id="ma-v-result" aria-live="polite"></output>
+      <details id="ma-v-quotes" hidden><summary>查看正文依据</summary><div></div></details>
+      <footer>
+        <button type="button" id="ma-v-sync">按舞台对齐</button>
+        <button type="button" id="ma-v-ask" class="primary">请副 API 核对</button>
+        <button type="button" id="ma-v-apply" class="primary" hidden>另存修复版并播放</button>
+      </footer>
+      <small id="ma-v-note"></small>
+    </section>
   </dialog>
   <dialog id="ma-replay" aria-label="只读回放">
     <output role="alert"></output>
@@ -400,6 +453,7 @@
   const replayDialog = document.querySelector('#ma-replay');
   const floorStory = ledger.querySelector('#ma-ledger-story');
   const floorRaw = ledger.querySelector('#ma-ledger-raw');
+  const floorVariables = ledger.querySelector('#ma-ledger-variables');
   const floorVersion = ledger.querySelector('.ma-ledger-versions');
   const floorReplay = ledger.querySelector('#ma-ledger-replay');
   const floorRestore = ledger.querySelector('#ma-ledger-restore');
@@ -665,6 +719,91 @@
     const api=scope && window.parent.manosabaFloorHistory;
     return api?.read ? {api,scope} : {};
   }
+  function wireVariables(){
+    const dialog=document.querySelector('#ma-variables'),field=name=>dialog.querySelector('#ma-v-'+name);
+    const auto=field('auto'),ask=field('ask'),apply=field('apply'),sync=field('sync'),result=field('result'),close=field('close');
+    let current;
+    function details(id,values=[]){
+      const box=field(id);
+      box.open=false;box.hidden=!values.length;
+      box.querySelector('div').textContent=values.join('\n');
+    }
+    function resetProposal(){
+      apply.hidden=true;
+      ask.textContent='请副 API 核对';
+      ask.classList.add('primary');
+      details('quotes');
+    }
+    function show(state){
+      current.state=state;
+      auto.checked=state.enabled;
+      field('position').textContent='第 '+current.index+' 楼　'+state.position;
+      field('diff').textContent=state.changes.length?'与舞台不一致的栏位\n'+state.changes.join('、'):'楼层变量已同步到当前读点。';
+      details('fields',state.details);
+      sync.hidden=!state.changes.length;
+      ask.hidden=!state.canJudge&&!state.changes.length;
+      field('note').textContent=state.canJudge?'手动核对只发送本楼正文和本案进度。先看差异，再决定是否另存。':
+        state.changes.length?'按舞台对齐只修复本版的楼层变量。副 API 仅收到进度和差异栏名。':'读完最新一楼的自由行动后，可请副 API 复核这一楼。';
+    }
+    function leave(){if(!close.disabled)dialog.close()}
+    close.onclick=leave;
+    dialog.oncancel=e=>{if(close.disabled)e.preventDefault()};
+    dialog.onclose=()=>{current?.desk.cancel();current=undefined;refreshHistory()};
+    ledger.addEventListener('close',()=>{if(dialog.open)dialog.close()});
+    floorVariables.onclick=()=>{
+      const {api,scope}=floorAPI(),desk=api?.variables;
+      if(!desk||!picked?.current||working||historyBusy||version!==picked.version)return;
+      const id=api.read(scope,picked.index,picked.key,version)?.performanceNode;
+      if(!id)return;
+      try{
+        current={scope,id,index:picked.index,desk};
+        resetProposal();result.textContent='';
+        for(const b of [auto,ask,sync,close,apply])b.disabled=false;
+        show(desk.inspect(scope,id));
+        dialog.showModal();
+      }catch(e){floorNotice.textContent=e.message||'未读到变量。'}
+    };
+    async function perform(kind){
+      const state=current;
+      if(!state||state.busy)return;
+      const {desk,scope,id}=state;
+      state.busy=true;
+      for(const b of [auto,ask,sync,apply])b.disabled=true;
+      close.disabled=kind!=='audit';close.textContent=kind==='audit'?'取消核对':'返回';
+      resetProposal();
+      result.textContent=kind==='audit'?'正在核对本楼…':'正在保存…';
+      try{
+        if(kind==='audit'){
+          const answer=await desk.audit(scope,id);
+          if(state!==current)return;
+          state.token=answer.token;
+          apply.hidden=!answer.token;
+          details('quotes',answer.excerpts);
+          if(answer.token){ask.classList.remove('primary');ask.textContent='重新核对'}
+          result.textContent=[answer.why,answer.lines?.length?'依据正文第 '+answer.lines.join('、')+' 段':'',
+            ...(answer.diff||[]),answer.token?'另存后从第一句播放，保留原版。':answer.diff?'本楼记录无需更改。':''].filter(Boolean).join('\n');
+          result.scrollIntoView({block:'nearest'});
+        }else if(kind==='apply'){
+          await desk.apply(scope,id,state.token);
+          if(state===current){dialog.close();ledger.close()}
+        }else{
+          const changed=kind==='sync'?await desk.align(scope,id,state.state.mirrorToken):await desk.enable(scope,id,auto.checked);
+          if(state!==current)return;
+          show(changed);
+          result.textContent=kind==='sync'?'已按舞台进度对齐本版变量。':auto.checked?'已开启，下次自由行动生效。':'已关闭自动核对。';
+        }
+      }catch(e){
+        if(state===current){auto.checked=state.state.enabled;result.textContent=e.message||'本次核对未完成。'}
+      }finally{
+        if(state===current){state.busy=false;for(const b of [auto,ask,sync,close,apply])b.disabled=false;close.textContent='返回'}
+      }
+    }
+    auto.onchange=()=>perform('enable');
+    ask.onclick=()=>perform('audit');
+    sync.onclick=()=>perform('sync');
+    apply.onclick=()=>perform('apply');
+  }
+  wireVariables();
   // Only keep a guide for the selected receipt. The reply index can change
   // on deletion or swipe, so never use it as a key for original footage.
   let reel,reviewFrame,resumeStage;
@@ -843,6 +982,8 @@
     editSave.disabled=!editing || invalidEdit();
     floorDelete.parentElement.hidden=editing || !!deleteTarget;
     floorStory.hidden=floorRaw.hidden=!data;
+    floorVariables.hidden=!(api.variables&&item?.current&&!item.user&&version===item.version&&data?.performanceNode);
+    floorVariables.disabled=busy||working||!!deleteTarget;
     floorStory.setAttribute('aria-pressed',String(!viewRaw));
     floorRaw.setAttribute('aria-pressed',String(viewRaw));
     floorRaw.textContent=item?.user?'玩家原文':'AI 原文';

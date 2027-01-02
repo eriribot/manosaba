@@ -187,7 +187,17 @@ export const verdictMap={
         "pages": 8,
         "voices": 3
       }
-    ]
+    ],
+    "coda": {
+      "label": "闭庭后的现场",
+      "from": "0101Adv36_Narrative052",
+      "to": "0101Adv36_Nanoka002",
+      "stills": [
+        "120_1"
+      ],
+      "pages": 10,
+      "voices": 3
+    }
   },
   "leiaMemory": {
     "chapter": "Act01_Chapter01",

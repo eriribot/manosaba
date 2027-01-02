@@ -14,6 +14,9 @@ const copy = value => structuredClone(value);
 export function isPreventedCase(state,caseId) {
   return Object.hasOwn(incidentRevisions,caseId) && Boolean(state?.globals?.prevented_cases?.[caseId]);
 }
+export function isExpiredCase(state,caseId) {
+  return Object.hasOwn(incidentRevisions,caseId) && state?.globals?.expired_cases?.[caseId]===true && !isPreventedCase(state,caseId);
+}
 
 function savedRescueProfiles(globals){
   const result={};
@@ -42,15 +45,22 @@ function preventedRevision(state,id,version){
   return Object.keys(state.globals.prevented_cases || {}).find(chapter=>
     incidentRevisions[chapter]?.[id]?.includes(version));
 }
+// An elapsed opportunity does not prove a fate. Keep the last known profile
+// if a later chapter tries to load the original victim/convict page.
+function blockedBookRevision(state,id,version){
+  return preventedRevision(state,id,version)||Object.keys(state.globals.expired_cases||{}).find(chapter=>
+    isExpiredCase(state,chapter)&&incidentRevisions[chapter]?.[id]?.includes(version));
+}
+const closedFirst=state=>isPreventedCase(state,'Act01_Chapter01')||isExpiredCase(state,'Act01_Chapter01');
 function branchProfiles(state,profiles) {
-  if(!profiles || !state.globals.prevented_cases)return profiles;
+  if(!profiles || !state.globals.prevented_cases&&!state.globals.expired_cases)return profiles;
   let result=profiles;
   for(const [id,version] of Object.entries(profiles)){
-    const chapter=preventedRevision(state,id,version);
+    const chapter=blockedBookRevision(state,id,version);
     if(!chapter)continue;
     if(result===profiles)result={...profiles};
     const known=state.prisoners[id]?.profile_version;
-    const previous=known && !preventedRevision(state,id,known)?known:state.globals.prevented_cases[chapter][id];
+    const previous=known && !blockedBookRevision(state,id,known)?known:state.globals.prevented_cases?.[chapter]?.[id];
     if(previous)result[id]=previous;
     else delete result[id];
   }
@@ -58,10 +68,10 @@ function branchProfiles(state,profiles) {
 }
 
 export function filterBranchBook(state,book) {
-  if(!book || !state?.globals?.prevented_cases)return book;
+  if(!book || !state?.globals?.prevented_cases&&!state?.globals?.expired_cases)return book;
   const profiles=branchProfiles(state,book.Profile);
   let result=profiles===book.Profile ? book : {...book,Profile:profiles};
-  if(isPreventedCase(state,'Act01_Chapter01') && book.Clue?.['1-8']>0){
+  if(closedFirst(state) && book.Clue?.['1-8']>0){
     const clues={...book.Clue};
     delete clues['1-8'];
     result={...result,Clue:clues};
@@ -143,6 +153,10 @@ export function readDossier(saved,variables={},flow) {
   const records = saved?.version === 1 ? saved : null;
   const rescue = savedRescueProfiles(records?.globals);
   if(Object.keys(rescue).length)state.globals.prevented_cases=rescue;
+  for(const chapter of Object.keys(incidentRevisions)){
+    if(!rescue[chapter]&&records?.globals?.expired_cases?.[chapter]===true)
+      (state.globals.expired_cases??={})[chapter]=true;
+  }
   for (const id of allIds) {
     const p = state.prisoners[id], record = records?.prisoners?.[id];
     Object.assign(p,{sequestered:false,missing:false,profile_version:null,story_witch_floor:0,story_witch_added:0,
@@ -318,8 +332,8 @@ export function applyBranchBookDeltas(dossier,book,deltas) {
     if (!['Profile','Clue','Map','Note','Rule'].includes(category) || typeof id!=='string' ||
         !/^[A-Za-z0-9_-]+$/.test(id) || ['__proto__','constructor','prototype'].includes(id) ||
         !Number.isInteger(version) || version<0) throw new Error('图鉴变更格式有误。');
-    if(category==='Profile' && preventedRevision(next,id,version) ||
-       category==='Clue' && id==='1-8' && version>0 && isPreventedCase(next,'Act01_Chapter01'))continue;
+    if(category==='Profile' && blockedBookRevision(next,id,version) ||
+       category==='Clue' && id==='1-8' && version>0 && closedFirst(next))continue;
     (inventory[category] ||= {})[id] = version;
     if (category!=='Profile') continue;
     if (version>0) observeBook(next,{[id]:version},profileFacts);
@@ -377,7 +391,7 @@ function applyOne(state,event) {
     if (options.caseId !== undefined) {
       const chapter=options.caseId;
       if(!Object.hasOwn(incidentRevisions,chapter))throw new Error('当前章节没有可干预案件。');
-      if(isPreventedCase(state,chapter))throw new Error('这起案件已经制止。');
+      if(isPreventedCase(state,chapter)||isExpiredCase(state,chapter))throw new Error('这起案件已经关闭。');
       const savedProfiles={};
       for(const [actor,versions] of Object.entries(incidentRevisions[chapter])){
         const prisoner=state.prisoners[actor],known=prisoner.profile_version || 0;

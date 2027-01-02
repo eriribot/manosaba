@@ -1,5 +1,5 @@
 import {byteLength,sameSnapshot} from './values.mjs';
-import {compileAiFloor,reachedCaseState,rememberGreetingPlayer,settleAiFloorDossier,projectBondGrowth} from '../../../preview/js/manosaba-ai-compiler.js';
+import {caseOpeningForSave,compileAiFloor,reachedCaseState,rememberGreetingPlayer,settleAiFloorDossier,projectBondGrowth} from '../../../preview/js/manosaba-ai-compiler.js';
 import {calendarCheckpoint,chosenActivity,recoverBookedOuting,narrativeStep,startCalendar} from '../../../preview/js/manosaba-calendar.js';
 import {storyClock,storyTimeVersion} from '../../../preview/js/manosaba-story-time.js';
 import {beginFirstChapter} from '../../../preview/js/manosaba-first-chapter.js';
@@ -9,6 +9,7 @@ import {atLoungeQuestioning,questioningPath} from '../../../preview/js/manosaba-
 import {PrisonModel,readDossier,registerQuestioningRoster} from '../../../preview/js/manosaba-prison-model.js';
 import {writerRelationshipMemory} from '../../../preview/js/manosaba-relations.js';
 import {dinnerThenRest} from '../../../preview/js/manosaba-player-speech.js';
+import {verifiedReview} from '../../../preview/js/manosaba-variable-review.js';
 
 const identifier = /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
 const rosterRevision = 2;
@@ -163,6 +164,7 @@ function verifyCalendar(db,room,node,beat,request,resume){
 // or restarting must not silently associate the generation with the new active scene.
 function prepare(db, room, request) {
   const {requestId, nodeId, parentReplyKey, playerProfileId,caseBeat}=request;
+  const reviewSupport=request.reviewVersion===1?{reviewVersion:1}:{};
   id(requestId);
   if (nodeId != null) id(nodeId);
   if (parentReplyKey !== undefined) id(parentReplyKey);
@@ -173,7 +175,7 @@ function prepare(db, room, request) {
     const node = JSON.parse(existing.node), meta = generationHead(db, room, requestId, node);
     if ((parentReplyKey ?? null) !== (meta.fork ?? null)) throw fail(409, 'Generation fork changed');
     const forkBaseline = meta.fork ? rootForkBaseline(db, room, meta.fork) : undefined;
-    return {node,headId:meta.head,epoch:meta.epoch,...verifyCalendar(db,room,node,meta.parent_beat,request,resume),...preparedProfile(db,room,meta.player_profile),
+    return {node,headId:meta.head,epoch:meta.epoch,...reviewSupport,...verifyCalendar(db,room,node,meta.parent_beat,request,resume),...preparedProfile(db,room,meta.player_profile),
       ...(forkBaseline !== undefined ? {baseline: forkBaseline} : {})};
   }
   const head = item(db, room, 'currentNode');
@@ -202,7 +204,7 @@ function prepare(db, room, request) {
     .run(...room, requestId, JSON.stringify(node));
   db.prepare('INSERT INTO generation_heads(avatar,chat,request,head,epoch,fork,legacy_save,player_profile,parent_beat) VALUES(?,?,?,?,?,?,?,?,?)')
     .run(...room, requestId, head?.id ?? null, epoch, parentReplyKey ?? null, legacy ? JSON.stringify(legacy) : null,profileId,parentBeat ?? null);
-  return {node,headId:head?.id ?? null,epoch,...verified,...preparedProfile(db,room,profileId),
+  return {node,headId:head?.id ?? null,epoch,...reviewSupport,...verified,...preparedProfile(db,room,profileId),
     ...(forkBaseline !== undefined ? {baseline: forkBaseline} : {})};
 }
 
@@ -495,7 +497,17 @@ function commit(db, room, body) {
   const meta = generationHead(db,room,requestId,parent);
   // A swipe/edit replays the original input, identity, and shared opening baseline,
   // including when the player watched another beat or changed persona in the meantime.
-  const originalFloor=meta.fork && recoverOuting(db,room,item(db,room,'node.'+meta.fork)?.save)?.aiFloor;
+  const originalSave=meta.fork && recoverOuting(db,room,item(db,room,'node.'+meta.fork)?.save);
+  const originalFloor=originalSave?.aiFloor;
+  if(body.repairOf!==undefined){
+    // Copy the immutable original here. A manual review cannot also edit a
+    // line, change a face or supply a new player turn.
+    if(select||!body.variableReview||!originalFloor||meta.fork!==body.repairOf||meta.fork!==expectedNodeId||
+       meta.head!==meta.fork||headId(db,room)!==expectedNodeId||floor.text!==originalFloor.text||
+       body.playerTurn!==undefined||body.playerProfileId!==undefined||body.play!==undefined||body.baseline!==undefined)
+      throw fail(409,'The original reply changed before review');
+    floor.play=originalFloor.play||'';
+  }
   const originalTurn=originalFloor?.playerTurn;
   const forkBaseline=meta.fork ? rootForkBaseline(db,room,meta.fork) : undefined;
   if (forkBaseline !== undefined) floor.baseline = forkBaseline;
@@ -506,6 +518,17 @@ function commit(db, room, body) {
   if(originalTurn && (!floor.playerTurn || originalTurn.text===floor.playerTurn.text)) floor.playerTurn=originalTurn;
   const playerName=profileId ? item(db,room,'player.'+profileId)?.name : undefined;
   if(floor.playerTurn && typeof playerName==='string' && playerName.trim()) floor.playerTurn.name=playerName;
+  if(body.variableReview!==undefined){
+    const verified=verifiedReview(body.variableReview,floor);
+    if(!verified)throw fail(422,'Variable review does not match this reply');
+    floor.variableReview=verified;
+  }else if(originalFloor?.variableReview && meta.fork===body.extendReviewOf &&
+    floor.text.startsWith(originalFloor.text)&&sameSnapshot(floor.playerTurn,originalFloor.playerTurn)){
+    // A continuation must not forget a decision or re-send the old scene.
+    // Recheck the original numbered quotes against the combined text.
+    const previous=verifiedReview(originalFloor.variableReview,floor);
+    if(previous)floor.variableReview=previous;
+  }
   const head = headId(db,room), before = versions(db,room);
   const previous = binding(db,room,replyKey);
   if (previous && previous.request !== requestId) throw fail(409,'Reply belongs to another generation');
@@ -520,6 +543,14 @@ function commit(db, room, body) {
   const questioningGreeting = !base && floor.baseline?.questioningGreeting === true;
   const reached=base?.aiFloor ? reachedCaseState(base,meta.parent_beat ?? -1) : nativeCaseHandoff(base,floor.baseline);
   if(requestsJump(floor))verifyJump(reached,floor);
+  if(floor.variableReview){
+    const {chapter,day,period}=floor.variableReview;
+    const start=calendarCheckpoint(reached);
+    if(requestsJump(floor)||!start||start.chapter!==chapter||start.day!==day||start.period!==period||
+       start.ap!==1||start.pending||start.phase&&start.phase!=='free'||
+       start.done.some(k=>!k.startsWith('book.')&&!['rescue','expired'].includes(k)))
+      throw fail(412,'Variable review is not at this opening');
+  }
   const scoped=floor.baseline?.investigationVersion===3;
   const sweep=scoped && investigationPlan(reached,floor.playerTurn?.text,floor.baseline.mapWaiting===true);
   if(scoped && (sweep?.mode!==floor.baseline.investigationMode ||
@@ -529,9 +560,34 @@ function commit(db, room, body) {
   // New male greetings opt in once. Recompiling a historical recording, loading a
   // bookmark or forging a model tag must never retrofit the clock.
   const begin=grant && floor.baseline?.firstChapterStart===true && !base?.aiFloor;
+  // A continuation can only retain a decision from its unchanged original
+  // script. Keep the end offset through successive appends, never a new time.
+  const soloAdvEnd=body.extendReviewOf && meta.fork===body.extendReviewOf && originalSave?.soloAdvVersion===body.soloAdvVersion && originalFloor &&
+    floor.text.startsWith(originalFloor.text) && sameSnapshot(floor.playerTurn,originalFloor.playerTurn) &&
+    (originalSave.soloAdvEnd || originalFloor.text.length);
+  const writerProgressEnd=body.extendReviewOf && meta.fork===body.extendReviewOf && originalSave?.writerProgressVersion===1 &&
+    body.writerProgressVersion===1 && originalFloor &&
+    floor.text.startsWith(originalFloor.text) && sameSnapshot(floor.playerTurn,originalFloor.playerTurn) &&
+    (originalSave.writerProgressEnd || originalFloor.text.length);
   const save = {format:2,mode:'stage',nodeId:replyKey,aiFloor:floor,aiBeat:0,rosterRevision,eventVersion:1,handbookRevision:2,memoryVersion:2,
     // Time cues are immutable per take. Old bookmarks still run the old clock.
     storyTimeVersion,
+    // The connection belongs to the individual take, not its shared swipe
+    // opening. A deputy failure must never switch on writer-only settlement.
+    ...([1,2].includes(body.soloAdvVersion) && !body.repairOf && !floor.variableReview && (!body.extendReviewOf || soloAdvEnd) &&
+      floor.play===floor.text && floor.baseline?.reviewSlot===1 && floor.baseline.advVersion===1 &&
+      {soloAdvVersion:body.soloAdvVersion,...(soloAdvEnd && {soloAdvEnd})}),
+    // Unified writer daily progress (single-API and dual-API; deputy review still
+    // takes priority on the same floor when verified, falling back here on failure).
+    ...(body.repairOf
+      ? (originalSave?.writerProgressVersion===1 && {writerProgressVersion:1,...(originalSave.writerProgressEnd && {writerProgressEnd:originalSave.writerProgressEnd})})
+      : (body.writerProgressVersion===1 && (!body.extendReviewOf || writerProgressEnd) &&
+          (floor.baseline?.caseMode==='日常' || floor.baseline?.firstChapterStart===true) && !requestsJump(floor) && !floor.baseline.originalCue &&
+          {writerProgressVersion:1,...(writerProgressEnd && {writerProgressEnd})})),
+    // Only a new submitted map turn opts in. Manual variable fixes keep the
+    // original take's billing rule so their preview matches the saved result.
+    ...(floor.playerTurn?.text.includes('【导演指令：放风/') &&
+      (!body.repairOf||originalSave?.mapActionVersion===1) && {mapActionVersion:1}),
     // An older client still promises single-target free input. Pin that layout.
     ...(reached.progress?.done?.includes('investigate') && {investigationRevision:scoped?3:2}),
     ...(sweep?.mode==='skip' && {aiBeat:1,aiDialogueVersion:1}),
@@ -564,6 +620,17 @@ function commit(db, room, body) {
     save.aiDossier.globals.period='午后';
     save.aiDossier.globals.ap=0;
   }
+  // Derive effective history projection once from the unified adjudication when
+  // writerProgressVersion===1, so rejected/overshot future prose never enters
+  // next-floor writer memory or World Info scans while raw reply stays intact.
+  let effectiveHistory;
+  if(save.writerProgressVersion===1){
+    const adjudicated=compileAiFloor(floor,replyKey,{caseOpening:caseOpeningForSave(save)});
+    if(adjudicated.effectiveHistory!==undefined){
+      effectiveHistory=adjudicated.effectiveHistory;
+      save.effectiveHistory=effectiveHistory;
+    }
+  }
   if (!previous) bind(db,room,{requestId,replyKey});
   put(db,room,key,{node,save});
   db.prepare('INSERT INTO ai_floors(avatar,chat,reply,parent) VALUES(?,?,?,?)').run(...room,replyKey,node.parentId);
@@ -574,7 +641,7 @@ function commit(db, room, body) {
   const advanced = selected && !meta.fork && parent?.kind==='ai-reply' &&
     (meta.parent_beat ?? -1)<confirmedBeat(item(db,room,'resume'),parent.id);
   const active = selected && !advanced;
-  return {replyKey,node,active,...(advanced && {advanced:true}),...(active ? activate(db,room,node,save) :
+  return {replyKey,node,active,...(effectiveHistory!==undefined && {effectiveHistory}),...(advanced && {advanced:true}),...(active ? activate(db,room,node,save) :
     {epoch:before.epoch,revision:nextRevision(db,room)})};
 }
 

@@ -1,5 +1,5 @@
 // 主笔舞台状态投影、楼层基线打包与各阶段提示词拼装（日常、调查、庭审、结案与特别羁绊）。
-import {actorId,caseDirectionGuide,caseProgressLabel,courtChapter,eventReceipt,playerEventGuide,playerStatRules,portraitFaceLabels,readPlacements,reenactments,relationshipEventGuide,trialCaseClues,trialCaseName,visibleDirection} from './manosaba-ai-protocol.js';
+import {actorId,actorNames,caseDirectionGuide,caseProgressLabel,courtChapter,eventReceipt,playerEventGuide,playerStatRules,portraitFaceLabels,progressAddress,readPlacements,reenactments,relationshipEventGuide,trialCaseClues,trialCaseName,visibleDirection} from './manosaba-ai-protocol.js';
 import {handbookSwitches} from './manosaba-handbook.js';
 import {verdictMap,bondMap} from './manosaba-verdict-map.js';
 import {publicPlayer,playerSummary} from './player-state.mjs';
@@ -7,6 +7,7 @@ import {cellContacts,privateGrounds,sanitizeLoreState} from './director-lore.mjs
 import {nextDisclosure} from './manosaba-trial-disclosures.js';
 import {trialQuestionGuide,trialQuestionNumber} from './manosaba-trial-questions.js';
 import {storyClock,dateLabel,incidentClock} from './manosaba-story-time.js';
+import {advGuide,advWindow,handoffChapter,legalAdvTargets,timelineCeiling,verdictExit,soloSlot,continuesScene} from './manosaba-adv-flow.js';
 
 const writerRules = [
   '你是《魔裁百破》（《魔法少女的魔女审判》同人互动舞台）的剧情叙述者。玩家决定男主的身份、言行与推理方向，严禁替男主抢说决定性台词或代做推理裁决。',
@@ -15,9 +16,14 @@ const writerRules = [
   '2. 群像声线极化——严守世界书各角色档案中规定的自称、称谓梯度、句长、标点习惯与笔谈/独白格式（如安安素描本极短句、玛格克制反问、汉娜中文大小姐腔、艾玛日常小笨蛋与庭审咬牙反差），绝不让不同少女共用同一套工整书面语。',
   '3. 原著场景与逻辑红线——严格沿用监牢的哥特洋馆、三层公开空间真表与圆形审判庭设定，绝不凭空捏造书记员、证人席小屏幕、现代律政庭审词令或未出现过的证物。证人只能替自己亲眼见过的事作证；质疑须落在具体发言或物理矛盾上；到需要玩家翻开魔女图鉴出示证物的关口先清晰提问留白，待证物出示后再让证人辨认细节、逐步推翻对应证言，切忌零铺垫跳步认罪。',
 ];
-const base=writerRules.join('\n');
+export const writerPrompt=writerRules.join('\n');
 const [writerRole,,,voiceGuide]=writerRules;
-export {base as writerPrompt};
+
+// Shared standing system direction for both single-API and dual-API writers.
+// Keep natural story reasoning in the writer's head; no defensive manual or CoT tags.
+const writerDirection='【剧情衔接】玩家决定自己想做什么，世界里的其他人也有各自的打算。时间流逝时，想想她们此刻在哪里，在意什么，谁会采取行动。有人愿意等待，有人会主动寻找男主，也有人会因为另一位少女的出现而改变主意。'+
+  '当玩家选择等待、休息或度过数日，让时间自然流逝。若途中发生值得男主回应的事情，就在那一刻停下来。收笔时，以故事实际抵达的时间和场景为准。推演留在心里，末行进度以实际演到的位置为准。';
+const soloStyle='男主的选择和推理由玩家做。让每个人带着自己的口吻和目的开口。';
 
 function short(value, max = 150) { return typeof value === 'string' ? value.trim().slice(0,max) : ''; }
 // Preserve revision numbers at the pinned beat, including swipes with no
@@ -130,6 +136,9 @@ export function floorBaseline(view) {
   const result=stageSetting(view,true);
   const time=openingTime(view);
   if(time)result.calendarTime=time;
+  if(view?.reviewSlot===1&&time&&result.caseMode==='日常')result.reviewSlot=1;
+  const changes=writerEffects(view);
+  if(changes)result.caseEffects=changes;
   if(result.caseMode==='查证' && result.casePhase==='搜查')result.investigationVersion=3;
   if(result.caseChapter && (result.casePhase==='审判' || result.caseMode==='庭审')){
     result.trialVersion=1;
@@ -152,8 +161,14 @@ export function floorBaseline(view) {
   if(Number.isSafeInteger(view?.bondParentBeat) && view.bondParentBeat>=0 && view.bondParentBeat===view.caseBeat)
     result.bondParentBeat=view.bondParentBeat;
   if(view?.firstChapterStart===true)result.firstChapterStart=true;
-  if(view?.verdictHandoff===true && result.caseDone?.includes('outcome') && originalVerdict(result.caseChapter))
+  if(view?.verdictHandoff===true && result.caseDone?.includes('outcome') && (originalVerdict(result.caseChapter) || verdictExit(view)))
     result.verdictHandoff=true;
+  if(view?.advVersion===1 && result.caseChapter){
+    result.advVersion=1;
+    if(view.scriptedDay)result.scriptedDay=true;
+    if(view.advHandoff && result.verdictHandoff)result.advHandoff=true;
+    if(Array.isArray(view.advSeen))result.advSeen=view.advSeen.filter(k=>typeof k==='string' && /^\d{4}$/u.test(k)).slice(-40);
+  }
   if(view?.memoryHandoff && courtMemoryGuide(view))result.memoryHandoff=view.memoryHandoff;
   if(view?.handbook)result.handbook=handbookSwitches(view.handbook);
   const lore=sanitizeLoreState(view?.loreState);
@@ -205,7 +220,7 @@ export function requestScene(view){
   // Never overwrite the pinned parent's clock with the projected destination.
   let time=parent;
   if(start?.morning && view.caseDone?.includes('outcome') && start.caseChapter===start.morning.chapter)
-    time=storyClock({day:start.morning.day,period:'清晨'});
+    time=storyClock({day:start.morning.day,period:'清晨',...(start.advVisit && {startDay:start.morning.day})});
   else if(start?.skipConfirmed)
     time=incidentClock(start.caseChapter,parent,view.caseChapter);
   else if(parent && start?.deductionContext && parent.period!=='凌晨')
@@ -232,10 +247,10 @@ function requestOpening(view){
       !reached.skipConfirmed && scenePhase(reached)==='日常'){
     const place=reached.background || reached.scene;
     // Older openings can still carry the cell cue after the player left it.
-    if((place==='玄关大厅' || place==='食堂') && !['cellFree','waitDinner','toDinner'].includes(reached.chapterContext.variant))
+    if((place==='玄关大厅' || place==='食堂') && !['cellFree','waitDinner','toDinner','sleepToMorning'].includes(reached.chapterContext.variant))
       return {...reached,chapterContext:{focus:'Adv06',variant:'meal',
         cue:'顺着玩家眼前的行动写。正在用餐就接着写餐桌上的交谈。若回0号单间读完狱规，写到读完就停。'}};
-    if(place==='牢房' && ['cellFree','waitDinner','toDinner'].includes(reached.chapterContext.variant))
+    if(place==='牢房' && ['cellFree','waitDinner','toDinner','sleepToMorning'].includes(reached.chapterContext.variant))
       return {...reached,soloReturn:true,cast:[],placements:[],shot:undefined};
     if(place==='牢房' && !reached.cast?.length && !reached.placements?.length)
       return {...reached,soloReturn:true};
@@ -264,15 +279,18 @@ function requestOpening(view){
     stat_data:undefined,playerState:publicPlayer(reached.stat_data?.manosaba?.player) || reached.playerState,
     cast:[],placements:[],shot:undefined,choices:[],speaker:'',text:'',
     trialCase:undefined,stageMode:'日常',reenact:undefined,caseStill:undefined};
-  // A deduction plays locally before the writer's first line. Both APIs
-  // should stage that line in the lounge, even on a pinned court receipt.
-  if((reached?.deductionContext || reached?.caseDone?.includes('outcome')) &&
+  // The last visible room and the end of the hearing are independent.
+  // Old receipts keep their original dismissal cut.
+  const exit=verdictExit(reached);
+  if(exit || (reached?.deductionContext || reached?.caseDone?.includes('outcome')) &&
       /^Act0[12]_Chapter0[123]$/u.test(reached.caseChapter)){
-    const leaving=reached.deductionContext || reached.stageMode==='审判庭';
+    const leaving=exit || reached.deductionContext || reached.stageMode==='审判庭';
+    const room=exit?.room || '会客厅';
     return {...reached,casePhase:'日常',caseMode:'日常',caseCanOpen:false,caseDebateActive:false,
       stageMode:'日常',trialCase:undefined,reenact:undefined,caseStill:undefined,stat_data:undefined,
-      ...(leaving && {scene:'会客厅',background:'会客厅',cast:[],placements:[],music:'无',shot:undefined,speaker:'',text:'',choices:[]}),
-      chapterContext:{focus:'',cue:'已经散庭。留在'+(openingTime(reached)?.period==='凌晨'?'凌晨':'当晚')+'，接住玩家的行动，写在场的人怎么收拾东西、道别或陪伴彼此。让这件小事落定，不用追问下一步。'}};
+      ...(leaving && {scene:room,background:room,cast:[],placements:[],music:'无',shot:undefined,speaker:'',text:'',choices:[]}),
+      chapterContext:{focus:'',cue:exit?'审判已结束，人还在'+room+'。留在现场接话，不再开庭，不自行换场、过夜或揭晓后续。':
+        '已经散庭。留在'+(openingTime(reached)?.period==='凌晨'?'凌晨':'当晚')+'，接住玩家的行动，写在场的人怎么收拾东西、道别或陪伴彼此。让这件小事落定，不用追问下一步。'}};
   }
   if(reached?.companionRoute)return {...reached,casePrevented:true,casePhase:'日常',caseMode:'日常'};
   // Only the two requests get this phase. The parent MVU stays at the opening.
@@ -320,7 +338,9 @@ export function postVerdictGuide(view,track){
   // the next request this map. Earlier recordings can have shorter cuts.
   if(!track || view.verdictHandoff!==true || !view.caseDone?.includes('outcome') || view.casePrevented ||
       view.morning || view.skipConfirmed || view.originalCue || view.deductionContext)return;
-  return '刚刚散庭，从会客厅的'+(view.calendarTime?.period==='凌晨'?'凌晨':'当晚')+'接戏。以下是原作顺序，仅回顾已演出的部分，角色只知道自己在场时的见闻。\n'+trackGuide(track);
+  if(view.appending)return;
+  const room=verdictExit(view)?.room || '会客厅';
+  return '刚刚散庭，从'+room+'的'+(view.calendarTime?.period==='凌晨'?'凌晨':'当晚')+'接戏。以下是原作顺序，仅回顾已演出的部分，角色只知道自己在场时的见闻。\n'+trackGuide(track);
 }
 // The survivor map and the trial share pages, never the survivor's reward.
 export function courtMemoryGuide(view){
@@ -363,7 +383,7 @@ export function bondGuide(track,directing){
 }
 const singleTestimony='每句用 辩论|角色全名|短台词。值得追问的证言写 辩论|角色全名|核心词=原句片段|短证言。'+highlightRule+
   '\n格式示例，人物和事实只作示意。\n辩论|橘雪莉|你当时在哪儿？\n辩论|远野汉娜|核心词=九点半／站在门外|九点半我还站在门外！\n辩论|紫藤亚里沙|你听清楚了？\n辩论|冰上梅露露|核心词=两次铃声|我只听见了两次铃声……';
-function currentIssue(view){
+function currentIssue(view,dual){
   if(view.caseDivergent || view.casePrevented || view.testimonyContext || view.deductionContext ||
      view.appending || view.reenact || view.investigationContext)return '';
   const chapter=view.caseChapter,done=view.caseDone || [];
@@ -371,7 +391,8 @@ function currentIssue(view){
   const reached=view.startQuestioning ? [...done,'debate'] : done;
   const clues=ownedVersions(view),reveal=nextDisclosure(chapter,reached,clues);
   const number=trialQuestionNumber(chapter,reached,clues);
-  const prefix='本轮只核对这一处。先回应玩家。现场、证人或证词已被玩家改变就沿用本局事实，不强接原案。';
+  const prefix=dual?'本轮只核对这一处。先回应玩家。现场、证人或证词已被玩家改变就沿用本局事实，不强接原案。':
+    '接住男主的追问，围绕本局已有的证词展开这一处争点。';
   if(reveal && reveal.number<number){
     return prefix+'由亲历者在当庭对白里说清这件事，保留关键细节。'+reveal.fact+
       '说到这里停下。舞台将据此'+reveal.label+'，不用写手册指令，不提前出题。';
@@ -387,63 +408,123 @@ function currentIssue(view){
 function firstTestimony(view,dual) {
   const chapter=trialCaseName(view.caseChapter);
   const items=Object.entries(trialCaseClues(chapter,ownedVersions(view))).filter(([,id])=>view.ownedClues?.includes(id)).map(([name])=>name);
-  const issue=currentIssue(view);
+  const issue=currentIssue(view,dual);
   const partner=view.playthrough===2?'二阶堂希罗':'樱羽艾玛';
-  return [writerRole,voiceGuide,
+  return [dual?writerRole+'\n'+voiceGuide:soloStyle,
     '当前进度为'+chapter+'，第一轮审问。开庭及本轮质证开始由本地演出。直接从席间发言写起。',
-    (items.length?'本案已取得'+items.join('、'):'本案尚无证物')+'。只用本局仍在场的人和已经公开的线索。证人可以记错，不能把推测补成案情。'+partner+'等玩家选了疑点再协助追问。',
+    (items.length?'本案已取得'+items.join('、'):'本案尚无证物')+'。'+
+      (dual?'只用本局仍在场的人和已经公开的线索。证人可以记错，不能把推测补成案情。':'证人可以记岔、犹豫，也可以有意回护别人。让玩家从说法的出入里听出疑点。')+
+      partner+'等玩家选了疑点再协助追问。',
     hearingExchange,hearingScale,'每行一句，尽量不超过32字。'+(issue || '争点明确时停在可核对的证言，等玩家选择疑点。'),
-    '全段不写旁白、内心、动作说明、系统提示、玩家台词、菜单、案情总结、指认或裁决。玩家固定为男性主角，使用“他”。',
+    (dual?'全段不写旁白、内心、动作说明、系统提示、玩家台词、菜单、案情总结、指认或裁决。':'这一轮全用在场者的对白演出来，把下一问留给男主。')+'玩家固定为男性主角，使用“他”。',
     dual?'主笔正文只交带署名的台词，每行一位角色，格式为「角色全名：一句短台词」。白字、黄线与镜头交给副导演。':
       '正文只输出一个 <ManosabaPlay>...</ManosabaPlay> 块，标签各占一行。'+singleTestimony
   ].join('\n');
 }
-function progressGuide(view,playerText) {
+// Shared daily scene facts and available progress targets for single- and dual-API writers.
+function dailyScene(view,playerText,scene){
+  if(view?.caseMode!=='日常' || view.casePhase!=='日常' || view.appending || view.originalCue ||
+      (view.morning && !view.advVisit) || view.skipConfirmed || view.caseDone?.includes('outcome'))return;
+  const focus=view.chapterContext?.focus;
+  const slot=soloSlot(view,playerText);
+  const map=Boolean(view.advVisit) || playerText.includes('【导演指令：放风/');
+  const active=!focus && (!map || view.advVisit) && scene?.id && ['current','arrival','resume'].includes(scene.kind)?'Adv'+scene.id.slice(-2):'';
+  const guide=[];
+  if(focus)guide.push('本场 '+focus+'。把关键动作单独写成一行旁白。');
+  if(map)guide.push('这次赴约写到活动结束，时间由地图结算。');
+  if(active)guide.push((scene.kind==='resume'?'接上文，仍在 ':'到场可接 ')+active+'（'+scene.slot.room+'）。'+(scene.next?'收尾时可以带出'+scene.next.room+'的下一幕。':''));
+  if(slot && continuesScene(playerText))guide.push('玩家只要求续写，接着眼前的事演。');
+  const next=active && scene.next && {adv:'Adv'+scene.slot.next.slice(-2),room:scene.next.room};
+  return {guide:guide.join('\n'),active,slot,room:scene?.slot.room,arrival:!map && scene?.kind==='arrival',next};
+}
+
+function formatJumpOptions(targets,tag){
+  const items=targets.filter(t=>!t.part && (t.adv || t.kind==='空白时间'));
+  if(!items.length)return '';
+  return items.map(t=>{
+    const code=t.adv?t.adv+'.'+t.kind:t.kind;
+    return tag(code)+(t.label?'（'+t.label+'）':'');
+  }).join('、');
+}
+
+function progressGuide(view,playerText,dailyPlan,scene) {
   const {caseChapter,caseMode,caseDone=[],chapterContext:daily}=view || {};
   if(!daily && !caseChapter && !caseMode)return '';
-  if(view?.morning?.wake && caseChapter==='Act01_Chapter03')return '<progress>Adv01.日常</progress>';
+  const handoff=handoffChapter(scene);
+  const chapter=view.advVersion===1 || view.firstChapterStart ? handoff || caseChapter : undefined;
+  const tag=(value,at=false)=>(at?'<progress at="段号">':'<progress>')+progressAddress(chapter,value)+'</progress>';
+  if(handoff)return tag('Adv'+scene.id.slice(-2)+'.日常');
+  const ceil=timelineCeiling(view);
+  if(dailyPlan?.slot || dailyPlan?.active){
+    const {slot,active,next}=dailyPlan;
+    const ceilingHint=slot && ceil && (ceil.maxDay>slot.day || ceil.maxPeriod!==slot.period)
+      ? '；若跨越多个时段或多日，按实际抵达写 <progress>转至第N天清晨/午后/傍晚</progress>（本轮最远可推进至'+ceil.label+'，途中有人上门或变故打断就停在当时）。'
+      : slot && ceil ? '（本轮最远可推进至'+ceil.label+(ceil.stopPhase==='incident'?'；抵达此时段即停':'')+'）。' : '。';
+    const when=slot?'正文已写到第'+slot.day+'天'+slot.period+'才写 <progress>'+slot.transition+'</progress>'+ceilingHint:'';
+    if(!active)return when+'自由活动写 '+tag('空白时间');
+    const here='本楼演到'+dailyPlan.room+'这场或仍在交谈，写 '+tag(active+'.日常');
+    const moved=next?'只有已转场到'+next.room+'才写 '+tag(next.adv+'.日常')+'。':'';
+    return when+(dailyPlan.arrival?'若只提议前往、尚未抵达，写 '+tag('空白时间')+'。':'')+moved+here;
+  }
+  if(ceil?.atCeiling && ceil.stopPhase==='incident' && !daily?.focus && !view?.morning && !view?.skipConfirmed)
+    return '当前已抵达本案临界时段（'+ceil.label+'），本轮不再自动跨过此时段。留在当下写 '+tag('空白时间')+'，或按现场自然推进发现与集合。';
+  if(view?.morning?.wake && caseChapter==='Act01_Chapter03')return tag('Adv01.日常');
   const focus=daily?.focus;
-  if(daily && !focus && !view.deductionContext && !caseDone.includes('outcome'))return '<progress>空白时间</progress>';
+  if(daily && !focus && !view.deductionContext && !caseDone.includes('outcome'))return tag('空白时间');
   if(focus && /^Adv\d{2}$/u.test(focus)){
-    const current='<progress>'+focus+'.日常</progress>';
+    const current=tag(focus+'.日常');
+    const openJump=view.calendarVersion===1 && view.advVersion===1;
+    const forward=openJump?formatJumpOptions(legalAdvTargets(view),tag):'';
     if(focus==='Adv06'){
-      if(daily.variant==='waitDinner')return '<progress>Adv07.日常</progress>';
-      if(daily.variant==='toDinner')return '已在食堂用餐写 <progress>Adv08.日常</progress>。只到开门或途中写 <progress>Adv07.日常</progress>。';
+      if(daily.variant==='waitDinner')return openJump && forward?'写到17:00通知或推进到后续阶段按实写 '+forward+'。':tag('Adv07.日常');
+      if(daily.variant==='sleepToMorning')return openJump && forward?'若直接入睡到次日清晨，或途中被17:00通知/他人打断，按实际位置写 '+forward+'（若正文后半段已进入次晨，可用 '+tag('Adv10.日常',true)+' 标明入晨段号）。':'若直接入睡到明早交接至 '+tag('Adv10.日常')+'，停在17:00通知写 '+tag('Adv07.日常')+'。';
+      if(daily.variant==='toDinner')return '已在食堂用餐写 '+tag('Adv08.日常')+'。只到开门或途中写 '+tag('Adv07.日常')+'。';
+      if(daily.variant==='cellFree'){
+        // Pre-calendar prompts used this tag to identify the unlocked cell.
+        if(view.calendarVersion!==1)return tag('Adv06.空白时间');
+        return openJump && forward?'仍在单间写 '+current+'。已推进到后续阶段按实写 '+forward+'（正文写到次晨可用 '+tag('Adv10.日常',true)+'）。':current;
+      }
+      if(openJump && forward && daily.variant!=='meal')
+        return '仍在回房日常写 '+current+'；若正文已读完狱规或推进到后续阶段，按实际位置写 '+forward+'。';
       if(view.calendarVersion===1 && daily.variant!=='meal')
         return '等晚餐通知前仍属回房日常，写 '+current+'。读完规定或通话结束仍留在单间。';
-      if(daily.variant==='cellFree')return '<progress>Adv06.空白时间</progress>';
       if(daily.variant==='meal')
-        return '仍在回房互动写 '+current+'。在第一顿晚餐桌上写 <progress>Adv08.日常</progress>。实际离桌散席才写 <progress>Adv09.日常</progress>。';
-      return '仍在回房或阅读时写 '+current+'。男主确实读完规定后写 <progress>Adv06.空白时间</progress>，留在单间。';
+        return '仍在回房互动写 '+current+'。在第一顿晚餐桌上写 '+tag('Adv08.日常')+'。实际离桌散席才写 '+tag('Adv09.日常')+'。';
+      return '仍在回房或阅读时写 '+current+'。男主确实读完规定后写 '+tag('Adv06.空白时间')+'，留在单间。';
     }
     if(focus==='Adv05' && Number.isInteger(daily.loungePart) && daily.loungePart>=1 && daily.loungePart<=5){
-      const tag=n=>'<progress>Adv05.0'+n+'.日常</progress>';
-      const n=daily.loungePart,after=n<5?tag(n+1):'<progress>Adv06.日常</progress>';
-      if(n===1)return '亚里沙逃跑、蕾雅拔剑挡住看守，镰刀挥下就写 '+tag(2)+'，停在这一瞬，留给男主反应。男主已提前化解追击也写第二段。尚未演到就写 '+tag(1)+'。';
-      if(daily.loungePhone===2 && n===2)
-        return '危机未解写 '+tag(2)+'。看守带走遗体、可可作呕、蕾雅提醒大家冷静后写 '+tag(4)+'。手机已核对过。';
-      if(n===5 || n>=3 && (daily.loungePhone===2 || /散会|解散|散场|先走|离开|离场|回房|回去|下楼|回.{0,6}(?:单间|牢房)/u.test(playerText))){
-        const here=n===5?'男主还在会客厅商议写 '+tag(5):
-          '仍在商议写 '+tag(n)+'，'+(n===3?'看过图鉴写 '+tag(4)+'，':'')+'两派已定、男主还在场写 '+tag(5);
-        return '男主已经离开会客厅或众人散场，写 <progress>Adv06.日常</progress>。男主先走也算，不等其他人。'+here+'。';
+      const partTag=n=>tag('Adv05.0'+n+'.日常');
+      const n=daily.loungePart,after=n<5?partTag(n+1):tag('Adv06.日常');
+      if(n===1)return '亚里沙逃跑、蕾雅拔剑挡住看守，镰刀挥下就写 '+partTag(2)+'，停在这一瞬，留给男主反应。男主已提前化解追击也写第二段。尚未演到就写 '+partTag(1)+'。';
+      if(openJump && forward){
+        return '仍在会客厅写 '+partTag(n)+(n<5?'，演完本段写 '+after:'')+'。若男主提前离场、散场或正文已推进到后续阶段，直接按实际演到的位置写 '+forward+'。';
       }
-      return '仍在本场写 '+tag(n)+'。本段动作已写完就写 '+after+'。只报下一处位置，不演下一段。';
+      if(daily.loungePhone===2 && n===2)
+        return '危机未解写 '+partTag(2)+'。看守带走遗体、可可作呕、蕾雅提醒大家冷静后写 '+partTag(4)+'。手机已核对过。';
+      if(n===5 || n>=3 && (daily.loungePhone===2 || /散会|解散|散场|先走|离开|离场|回房|回去|下楼|回.{0,6}(?:单间|牢房)/u.test(playerText))){
+        const here=n===5?'男主还在会客厅商议写 '+partTag(5):
+          '仍在商议写 '+partTag(n)+'，'+(n===3?'看过图鉴写 '+partTag(4)+'，':'')+'两派已定、男主还在场写 '+partTag(5);
+        return '男主已经离开会客厅或众人散场，写 '+tag('Adv06.日常')+'。男主先走也算，不等其他人。'+here+'。';
+      }
+      return '仍在本场写 '+partTag(n)+'。本段动作已写完就写 '+after+'。只报下一处位置，不演下一段。';
     }
+    if(focus==='Adv07' && openJump && forward)
+      return '仍在去食堂途中写 '+current+'。已推进到后续阶段按实写 '+forward+'。';
     if(focus==='Adv08' && (['afterDinner','overnight'].includes(daily.variant) || (view?.background || view?.scene)==='玄关大厅'))
-      return '<progress>Adv09.日常</progress>';
-    if(focus==='Adv08')return '仍在用餐写 '+current+'。实际散席写 <progress>Adv09.日常</progress>。不提前接写后面的事。';
-    if(focus==='Adv09')return '仍在今晚写 '+current+'。若男主已经入睡，交接至 <progress>Adv10.日常</progress>，不代写叫早。';
+      return openJump && forward?'按正文实际位置写 '+forward+'。':tag('Adv09.日常');
+    if(focus==='Adv08')return openJump && forward?'仍在用餐写 '+current+'。散席或已入睡按实写 '+forward+'。':'仍在用餐写 '+current+'。实际散席写 '+tag('Adv09.日常')+'。不提前接写后面的事。';
+    if(focus==='Adv09')return '仍在今晚写 '+current+'。若男主已经入睡，交接至 '+tag('Adv10.日常')+'，不代写叫早。';
     if(focus==='Adv10'){
       if(['apart','invitation'].includes(daily.variant))return current;
-      return '还在交谈写 '+current+'。确实同行、在过道认画并开始商量第一站，写 <progress>Adv11.日常</progress>。';
+      return '还在交谈写 '+current+'。确实同行、在过道认画并开始商量第一站，写 '+tag('Adv11.日常')+'。';
     }
     if(focus==='Adv11' || daily.variant==='apart')return current;
     if(['tour','tourSafe','tourReleased'].includes(daily.variant) && /^Adv1[2-5]$/u.test(focus))
       return '到场后还在交流写 '+current+'。'+(daily.lastStop===true?'最后一站结束、与同伴告别':'这次走访完成后')+
-        '写 <progress>Adv11.日常</progress>。不报其他地点。';
+        '写 '+tag('Adv11.日常')+'。不报其他地点。';
     const follow=/^Adv(?:0[5-7]|19)$/u.test(focus)
       ? 'Adv'+String(Number(focus.slice(3))+1).padStart(2,'0')+'.日常' : focus+'.空白时间';
-    return '仍在本场写 '+current+'。本场确实散场才改写 <progress>'+follow+'</progress>。只报位置，不写下一场。';
+    return '仍在本场写 '+current+'。本场确实散场才改写 '+tag(follow)+'。只报位置，不写下一场。';
   }
   const phase=scenePhase(view);
   const settled=view.deductionContext || caseDone.includes('outcome');
@@ -451,7 +532,7 @@ function progressGuide(view,playerText) {
     caseMode==='庭审' || ['审问','审判','裁决尾声'].includes(phase)?'庭审':
     caseMode==='查证' || ['搜查','目击','召集','候庭'].includes(phase)?'调查':
     view.calendarVersion===1?'空白时间':'日常';
-  return '<progress>'+caseProgressLabel(caseChapter,kind,settled?['outcome']:caseDone,phase)+'</progress>';
+  return tag(caseProgressLabel(caseChapter,kind,settled?['outcome']:caseDone,phase));
 }
 // Inspect the selected writer format only. Never infer a preset from the
 // player's words, a previous reply, or the deputy's connection profile.
@@ -500,6 +581,30 @@ function timeGuide(view){
   return guide;
 }
 
+function writerEffects(view){
+  const chapter=view?.caseChapter;
+  if(!chapter||!view.caseEffects?.states)return;
+  const states=Object.fromEntries(Object.entries(view.caseEffects.states).filter(([id,s])=>
+    /^(1-[1-5]|2-[1-4])$/u.test(id)&&id[0]===chapter[4]&&id[2]<=chapter.at(-1)&&['resolved','expired'].includes(s)));
+  if(!Object.keys(states).length)return;
+  const alive=Array.isArray(view.caseEffects.alive)?view.caseEffects.alive.filter(id=>actorNames.has(id)&&!view.loreState?.characters?.[id]?.fate):[];
+  return {states,...(alive.length&&{alive})};
+}
+
+export function consequenceGuide(view){
+  const effects=writerEffects(view);
+  if(!effects||view.originalCue)return '';
+  const {states,alive}=effects,parts=[];
+  const chapters=status=>Object.keys(states).filter(id=>states[id]===status).map(id=>'第'+id[2]+'章').join('、');
+  const saved=chapters('resolved'),missed=chapters('expired');
+  if(saved)parts.push('本周目'+saved+'的原案已化解。别让后来的人拿没发生的死讯、处刑或遗物作证，也别补一桩命案顶替。');
+  if(alive?.length)parts.push(alive.map(id=>actorNames.get(id)).join('、')+'仍然活着。她们能去哪里、知道什么，以本场亲历为准。');
+  if(missed)parts.push('本周目'+missed+'的时机已经过去，不再补演。没有人亲自核实的下落，仍然未知。');
+  if(states['1-1']==='resolved'&&view.caseChapter==='Act01_Chapter02'&&!states['1-2'])
+    parts.push('安安担心离开这里会失去朋友。她没有经历蕾雅受刑，让她对越狱计划的反应从眼下的关系里生出来。');
+  return parts.length?'\n【本局已发生的变化】'+parts.join(''):'';
+}
+
 export function visibleWriterContext(view, dual, playerText='',host) {
   const opening=requestScene(view);
   const time=timeGuide(opening);
@@ -520,7 +625,8 @@ export function visibleWriterContext(view, dual, playerText='',host) {
   const interactive=Boolean(view?.caseChapter || view?.calendarVersion===1 || view?.firstChapterStart || view?.chapterContext ||
     view?.caseMode || view?.casePhase || current?.caseChapter && (view.caseDone || view.startQuestioning || view.testimonyContext || view.deductionContext));
   const bond=bondTrack(current?.originalCue);
-  const saved=!bond && current?.noahRescued && ['Act01_Chapter02','Act01_Chapter03'].includes(current.caseChapter);
+  const consequences=consequenceGuide(current);
+  const saved=!consequences && !bond && current?.noahRescued && ['Act01_Chapter02','Act01_Chapter03'].includes(current.caseChapter);
   const memory=courtMemoryGuide(current);
   const mie=interactive && !current?.legacySocial && !current?.skipConfirmed && !current?.testimonyContext &&
     !current?.investigationContext && !current?.deductionContext && (!current?.soloReturn || current.cellContact || current.chapterContext?.variant==='toDinner') &&
@@ -533,14 +639,17 @@ export function visibleWriterContext(view, dual, playerText='',host) {
         solo:current.soloReturn && !current.cellContact && current.chapterContext?.variant!=='toDinner',
         axesOnly:current.startQuestioning || current.testimonyContext || current.deductionContext
       });
-  const prompt=writerInstructions(current,dual,bond,interactive,mie,playerText)+(time?'\n'+time:'')+(social?'\n'+social:'')+(memory?'\n'+memory:'')+(saved?
-    '\n本局城崎诺亚和莲见蕾雅都活着。先前若有人说诺亚已死或蕾雅受刑，以本局生还事实为准。':'');
-  const report=progressGuide(current,playerText);
+  const scene=advWindow(current,playerText,true);
+  const prompt=writerInstructions(current,dual,bond,interactive,mie,playerText,scene)+(time?'\n'+time:'')+(social?'\n'+social:'')+(memory?'\n'+memory:'')+(saved?
+    '\n本局城崎诺亚和莲见蕾雅都活着。先前若有人说诺亚已死或蕾雅受刑，以本局生还事实为准。':consequences);
+  const dailyPlan=dailyScene(current,playerText,scene);
+  const report=progressGuide(current,playerText,dailyPlan,scene);
+  const checked=[writerDirection,prompt,dailyPlan?.guide].filter(Boolean).join('\n\n');
   if(mie){
-    return prompt+'\n\n'+mieReceiptGuide(dual,bond)+(report?'\n\n【舞台进度】\n在所有预设标签结束后，末行只写一条进度。'+report:'');
+    return checked+'\n\n'+mieReceiptGuide(dual,bond)+(report?'\n\n【舞台进度】\n在所有预设标签结束后，末行只写一条进度。'+report:'');
   }
   const receipt=social ? '\n【结算输出】'+(dual?'正文和已有选项之后':'</ManosabaPlay> 之后')+'另起一行，汇总以上各项的有效变化。'+eventReceipt : '';
-  return prompt+receipt+(report?'\n末行只写一条进度，不加解释。'+report:'');
+  return checked+receipt+(report?'\n末行只写一条进度，不加解释。'+report:'');
 }
 function groupOpening(view,phase,playerText){
   if(!['日常','搜查'].includes(phase) || !Array.isArray(view?.cast) || view.soloReturn || view.originalCue || view.appending ||
@@ -549,9 +658,12 @@ function groupOpening(view,phase,playerText){
   if(/独处|单独|独自|私下|避开|支开|悄悄|耳语|单聊|两人世界|二人世界|我[俩倆]|我们(?:两|俩)|(?:只有|只剩|就)我[和跟与]|我[和跟与][\p{Script=Han}]{1,7}(?:两个人|两人|二人|俩)|只(?:想|打算|是)?(?:和|跟|与|对|找|叫|问|陪|留)|【导演指令：放风\//u.test(playerText))return false;
   return new Set(view.cast.map(actorId).filter(id=>id && id!=='Warden' && id!=='Jailer')).size>1;
 }
-function writerInstructions(view, dual, bond,interactive,mie,playerText) {
+function writerInstructions(view, dual, bond,interactive,mie,playerText,scene) {
   const phase=scenePhase(view);
   const daily=view?.chapterContext || bond;
+  const freeDay=!dual && phase==='日常' && view?.reviewSlot===1 && !view.skipConfirmed;
+  const base=soloStyle+(phase==='日常'?'用动作、声音和光影写出气氛。':'');
+  const continuation=advGuide(scene);
   const jump=view?.skipConfirmed && view.calendarVersion===1 && jumpBrief[view.caseChapter];
   const site=view?.caseMode==='查证' && view.investigationContext;
   const localEnding=originalVerdict(view?.caseChapter);
@@ -572,10 +684,10 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
     ...(dual?[writerRole,voiceGuide,rules]:[base,
       '按卡内演出手册，把本楼演出放进一个完整的 <ManosabaPlay> 块。'+
       (jump?'从快进目标的地点起笔，先切场景，再写人物反应。':'抵达新地点时先切场景，现场动作另起一行写旁白。')])
-  ] : daily ? [
+  ] : daily || freeDay ? [
     ...(dual ? [writerRole,voiceGuide] : [base]),
     dual?'剧情正文以短对白为主，每句独占一行，写成「角色全名：台词」。动作另起一行写短旁白，演出交给副导演。':
-      '按卡内演出手册，把当场演出放进一个完整的 <ManosabaPlay>...</ManosabaPlay> 块，保持已有站位和机位。'
+      '单 API 演出模式按卡内手册编排。正文放进一个完整的 <ManosabaPlay>...</ManosabaPlay> 块，沿用已有站位和机位，转场时切换场景。'
   ] : dual ? [writerRole,voiceGuide,localEnding && phase==='裁决尾声'?'只接玩家当下的行动，不推演尚未公布的去向。':writerScene[phase],rules] :
     [base,rules,'审判庭里每位证人只替自己亲眼见过的事实作证，让质疑精准落在一句具体发言或物理矛盾上；搭档听完玩家提示后，拿具体问题与现有证物逼问当事人。保持零旁白或极短动作衔接的庭审节奏，用角色各自平时的称呼和口吻对话。'];
   if(!bond && privateGrounds(view) && view?.chapterContext?.heardIsland!==true){
@@ -608,7 +720,7 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
       }
       if(phase==='审问' && !view.testimonyContext){
         lines.push(hearingExchange,hearingScale,dual?'正文用角色署名的短对白，白字与黄线交给副导演。':singleTestimony);
-        const issue=currentIssue(view);
+        const issue=currentIssue(view,dual);
         if(issue)lines.push(issue);
       }
       if(hasPhone && view.caseDone?.includes('debate') && !view.testimonyContext && !view.startQuestioning){
@@ -658,11 +770,12 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
     if(!dual)lines.push('本人当庭回答用 辩论|角色全名|核心词=原句片段|台词。只标记可核查的事实，旁白、心声和耳语用普通对白。');
   }
   if(view?.deductionContext) return [dual?writerRole:base,
-    dual?'对白每行写成「角色全名：台词」，动作另起一行。':'正文只输出一个 <ManosabaPlay>...</ManosabaPlay> 块，以日常模式接会客厅。',
+    dual?'对白每行写成「角色全名：台词」，动作另起一行。':'正文只输出一个 <ManosabaPlay>...</ManosabaPlay> 块，以日常模式接'+(verdictExit(view)?.room || '会客厅')+'。',
     '本案的主张已被本地证物核实。以下结案经过由舞台先行播放。'+short(view.deductionContext,680),
     ...(localEnding?['从表决到散庭，'+localPlayback+'不复述回忆，旁人只知道自己在庭上听见、看见的事。',trackGuide(localEnding)]:[]),
     ...(view.caseChapter==='Act01_Chapter02'?['安安与米莉亚都已退场。']:[]),
-    '散庭后已回到会客厅。只用两三句写在场者做完一件小事，让情绪留在动作里。不要追问玩家、替他发言、重演结案或追加案件事件。'].join('\n');
+    ...(verdictExit(view)?[view.chapterContext.cue,continuation,'只接两三句现场反应，给玩家留出行动机会。不重演刚刚的事件，不自动离场或新增案件事件。']:
+      ['散庭后已回到会客厅。只用两三句写在场者做完一件小事，让情绪留在动作里。不要追问玩家、替他发言、重演结案或追加案件事件。'])].join('\n');
   // A selected site's own scene plays before the first new line. A free
   // action still starts in the room where the player last stopped reading.
   const room=site?'':short(view?.background)||short(view?.scene);
@@ -727,10 +840,14 @@ function writerInstructions(view, dual, bond,interactive,mie,playerText) {
   // commands that the active investigation has explicitly ruled out.
   else if(!dual && view?.caseMode==='查证' && phase==='搜查' && view.investigationProcess && !site)
     lines.push('查证由舞台记录。这一步不输出案件指令。');
-  else if(!dual && !view?.investigationContext && !view?.testimonyContext && !(view?.casePrevented && view.calendarVersion===1))lines.unshift('先核对本局的案件章节和实际发生的段落。发现、集合通知、审判预告、取得证物与正式开庭，各在对应原文前单独写 案件|章节|事件键。比如典狱长正式宣布开庭，就在该句前写 案件|本案章节全名|open。已阻止的案件沿用本局存活状态。\n'+caseDirectionGuide(view));
+  else if(!dual && !view?.investigationContext && !view?.testimonyContext && !view?.caseDone?.includes('expired') && !(view?.casePrevented && view.calendarVersion===1)){
+    if(freeDay)lines.push(caseDirectionGuide(view,'',{daily:true}));
+    else lines.unshift('先核对本局的案件章节和实际发生的段落。发现、集合通知、审判预告、取得证物与正式开庭，各在对应原文前单独写 案件|章节|事件键。比如典狱长正式宣布开庭，就在该句前写 案件|本案章节全名|open。已阻止的案件沿用本局存活状态。\n'+caseDirectionGuide(view));
+  }
   else if(view?.noahRescued && view?.calendarVersion!==1)lines.push('本局第一案中诺亚获救，蕾雅也存活并保有自由。');
   // Runtime-only. build.mjs exports writerPrompt and the public lore, never
   // these session instructions or the player's actual profile.
+  if(continuation)lines.push(continuation);
   lines.push('玩家固定为男性主角，使用“他”。禁止女性玩家设定、扶她和百合恋爱线。少女之间的友情与搭档羁绊可以变化。');
   return lines.join('\n');
 }

@@ -1,5 +1,6 @@
 // 舞台状态与防剧透分支上下文投影：把当前可见画面、图鉴开关与稀疏角色进度整理给酒馆与主笔。
-import {PrisonModel,visibleBranchBook,isPreventedCase} from './manosaba-prison-model.js';
+import {PrisonModel,visibleBranchBook,isPreventedCase,isExpiredCase} from './manosaba-prison-model.js';
+import {participants,incidentRevisions} from './manosaba-case-routes.js';
 import {playerOpeningPath,arrivalIntro} from './manosaba-player-arrival-legacy.js';
 import {questioningPath} from './manosaba-player-opening.js';
 import {relationshipSnapshot} from './manosaba-relations.js';
@@ -61,6 +62,26 @@ export function branchLoreState(caseState) {
     if(!pair.frozen)(result.pairs??={})[key]=pair.value;
   }
   return result;
+}
+
+export function caseEffects({progress,dossier},writer=false){
+  if(!progress?.chapter||!dossier?.globals)return;
+  const states={},alive=new Set();
+  for(const chapter of Object.keys(incidentRevisions)){
+    if(chapter.slice(0,5)!==progress.chapter.slice(0,5)||chapter>progress.chapter)continue;
+    const id=chapter[4]+'-'+chapter.at(-1);
+    if(isExpiredCase(dossier,chapter)){
+      states[id]='expired';
+      for(const actor of participants(chapter))if(incidentRevisions[chapter][actor].length)alive.delete(actor);
+    }
+    if(!isPreventedCase(dossier,chapter))continue;
+    states[id]='resolved';
+    if(writer)for(const actor of participants(chapter)){
+      const p=dossier.prisoners?.[actor];
+      if(p?.unlocked&&p.profile_version>0&&PrisonModel.fateOf(p)==='alive')alive.add(actor);
+    }
+  }
+  if(Object.keys(states).length)return {states,...(alive.size&&{alive:[...alive]})};
 }
 
 // Only the local generation hook requests lore. In particular the generic
@@ -128,11 +149,19 @@ export function buildStageContext(deps, forWriter=false) {
     // This public projection belongs to the visible beat, even after seeking.
     result.stat_data={manosaba};
     if(forWriter)result.loreState=branchLoreState(caseState);
+    const effects=caseEffects(caseState,forWriter);
+    if(effects)result.caseEffects=effects;
     result.relationships=relationshipSnapshot(caseState.dossier);
     result.caseChapter=caseState.progress.chapter;
     result.playthrough=chapter_manager.playthrough;
-    if(/^Act01_Chapter0[12]$/.test(result.caseChapter) && current.ai?.caseTimeline.some(e=>e.marker.key==='outcome' && e.marker.chapter===result.caseChapter &&
+    if((current.ai?.advEnd || /^Act01_Chapter0[12]$/.test(result.caseChapter)) && current.ai?.caseTimeline.some(e=>e.marker.key==='outcome' && e.marker.chapter===result.caseChapter &&
         e.beat<=current.aiBeat))result.verdictHandoff=true;
+    if(forWriter && current.ai){
+      result.advVersion=1;
+      if(caseState.progress.advSeen?.length)result.advSeen=[...caseState.progress.advSeen];
+      if(caseState.progress.story)result.scriptedDay=true;
+      if(result.verdictHandoff && current.ai.advEnd)result.advHandoff=true;
+    }
     // Pass only a completed, local cut to the immediately following request.
     const cutActor=verdictMemories[result.caseChapter]?.actor ||
       (result.caseChapter==='Act01_Chapter05' && caseState.progress.kilnShown?'Meruru':undefined);
@@ -143,6 +172,8 @@ export function buildStageContext(deps, forWriter=false) {
     if (caseState.dossier?.globals?.calendarVersion) {
       result.calendarVersion=caseState.dossier.globals.calendarVersion;
       const calendar=freeTimeView(caseState.dossier,caseState.progress);
+      if(forWriter&&current.ai&&calendar.available&&participants(caseState.progress.chapter).length)
+        result.reviewSlot=1;
       if(!forWriter){
         result.calendarLabel=dateLabel(calendar.day)+' · '+calendar.period;
         if(!page?.parallel && conflictingTime(beat,calendar))result.timeConflict=true;

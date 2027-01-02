@@ -6,6 +6,7 @@ import {compileMsbTemplate,evalCondition,isMsbTemplate,parseMsbTemplate} from '.
 import {compileMsbSceneEntry} from './msb-scene-dossier.mjs';
 import {ruleSituation} from './msb-rule-policy.mjs';
 import {loungeTitle,loungeFocus,loungeExcerpt} from './manosaba-lounge.js';
+import {heardAccount} from './manosaba-adv-flow.js';
 import {earlySetting} from './identity.mjs';
 
 export const bookName = '魔裁百破 · 酒馆演出';
@@ -163,6 +164,8 @@ function dailyExcerpt(row,focus,scene){
   if(!/^【Adv\d{2} · [^【】\r\n]{1,72}】$/u.test(header) || /[<>]|\{\{|\}\}/u.test(matches[0]))return '';
   const lines=[];
   for(let line of rest){
+    if(scene.heardAccount && line.startsWith(scene.heardAccount))
+      line=line.replace(/^[^。]*。/u,'');
     // Don't resolve AnAn's escort or a stream the player never opened.
     if(focus==='Adv09' && /^数名少女/u.test(line))break;
     if(focus==='Adv14' && scene.wardSafe){
@@ -697,6 +700,7 @@ export function writerScene(view,playerText='') {
     ? brief.variant==='toDinner' ? mentionedActorIds(playerText,new Set(actorNames.keys())) : cellContacts(playerText)
     : [];
   return {chapterFocus,playthrough,chapter,caseChapter:view?.caseChapter,inCourt,investigation,cast,soloReturn:view?.soloReturn,
+    heardAccount:heardAccount(view),
     ...(view?.calendarTime && {timed:true}),
     ...(privateGrounds(view) && {privateGrounds:true,
       ...((typeof brief?.heardIsland==='boolean' ? !brief.heardIsland :
@@ -713,7 +717,8 @@ export function writerScene(view,playerText='') {
     ...(here && {loungePart:brief.loungePart,loungeBeat:brief.loungeBeat || 0,
       ...([1,2].includes(brief.loungePhone) && {loungePhone:brief.loungePhone})}),
     characterStates:lore?.characters,pairs:lore?.pairs,meruruExposed:lore?.meruruExposed,
-    yukiAwakened:lore?.yukiAwakened,blockedCases:lore?.blockedCases};
+    yukiAwakened:lore?.yukiAwakened,blockedCases:view?.caseEffects?.states?
+      [...new Set([...(lore?.blockedCases||[]),...Object.keys(view.caseEffects.states).filter(id=>/^(1-[1-5]|2-[1-4])$/u.test(id))])]:lore?.blockedCases};
 }
 
 

@@ -87,6 +87,12 @@ export function baipoRecord(value,view={}) {
     居所:player.room,处境:player.status_note}:undefined;
   const 案卷={当前案件:t.active_case??'',已阻止案件:t.prevented,可以开庭:t.can_open,
     开庭中:t.open,质证中:t.debating,证物版本:t.evidence_unlocked};
+  const changes={};
+  for(const [id,state] of Object.entries(view.caseEffects?.states||{})){
+    if(!/^(1-[1-5]|2-[1-4])$/u.test(id)||+id[0]!==c.playthrough||+id[2]>c.chapter)continue;
+    if(state==='resolved'||state==='expired')changes[id]=state==='resolved'?'原案已化解':'时机已过，结果待核';
+  }
+  if(Object.keys(changes).length)案卷.蝴蝶效应=changes;
   const 阅读位置={分支:value.nodeId??'',对白序号:value.caseBeat??-1};
   return {行程,...(主角 && {主角}),案卷,关系:social(view.relationships),阅读位置};
 }
@@ -110,7 +116,7 @@ export function oldTemplate(data) {
 function describe(value,flexible=false){
   if(!plain(value))return {type:typeof value,required:true};
   return {type:'object',properties:Object.fromEntries(Object.entries(value)
-    .map(([k,v])=>[k,describe(v,['好感','百合','信任','警戒','独占欲','心锁已解','证物版本'].includes(k))])),
+    .map(([k,v])=>[k,describe(v,['好感','百合','信任','警戒','独占欲','心锁已解','证物版本','蝴蝶效应'].includes(k))])),
     extensible:flexible,recursiveExtensible:false,required:true};
 }
 function previousMirror(data,key){
@@ -134,7 +140,9 @@ export function publishVariables(vars,record){
   if(!writableScene(vars))throw new TypeError('楼层的变量容器无法兼容，已保留原值');
   const retire=Object.hasOwn(vars.initialized_lorebooks??{},'魔裁百破 · 酒馆演出') &&
     oldTemplate(vars.stat_data) && (!vars.display_data || oldTemplate(vars.display_data));
-  const result={...vars,stat_data:replaceRoot(vars.stat_data,record,retire)};
+  // The helper is allowed to mutate its return value. Keep the comparison
+  // snapshot independent so a changed write cannot pass its own readback.
+  const result={...vars,stat_data:replaceRoot(vars.stat_data,structuredClone(record),retire)};
   if(plain(vars.display_data) && writableScene({stat_data:vars.display_data}))
     result.display_data=replaceRoot(vars.display_data,structuredClone(record),retire);
   if(vars.schema?.type==='object' && plain(vars.schema.properties))

@@ -8,7 +8,7 @@ import {hasStoryTime,hearingClock,incidentDue} from './manosaba-story-time.js';
 import {chapterCaption} from './manosaba-first-chapter.js';
 import {loungeTitle} from './manosaba-lounge.js';
 import {nativeInvestigationVisits} from './manosaba-investigation.js';
-import {PrisonModel, applyBranchBookDeltas, commitDossierEvent, filterBranchBook, isPreventedCase, readDossier} from './manosaba-prison-model.js';
+import {PrisonModel, applyBranchBookDeltas, commitDossierEvent, filterBranchBook, isPreventedCase, isExpiredCase, readDossier} from './manosaba-prison-model.js';
 
 const own = (table, key) => Object.hasOwn(table, key) ? table[key] : undefined;
 const rescue = {label:'救下诺亚', requires:[]};
@@ -31,7 +31,7 @@ export function courtStatus({progress:{chapter,done,executionConfirmed},dossier}
   const events=own(caseEvents,chapter)?.events;
   const prevented=done.includes('rescue') || isPreventedCase(dossier,chapter);
   const closed=executionConfirmed || done.some(key=>['verdict','provisional','outcome'].includes(key));
-  const eligible=Boolean(events) && !prevented && !closed;
+  const eligible=Boolean(events) && !prevented && !isExpiredCase(dossier,chapter) && !closed;
   const open=eligible && done.includes('open');
   const ready=eligible && !open && events.open.requires.every(key=>done.includes(key));
   const started=done.some(key=>['sighting','sighting2','discovery','discovery2','call','announce','investigate','enter','summon','bell'].includes(key));
@@ -133,6 +133,7 @@ export function openingCaseProgress(save, baseline) {
     }
   }
   if (isPreventedCase(save?.aiDossier || flow?.dossier,chapter)) return {chapter,done:['rescue']};
+  if (isExpiredCase(save?.aiDossier || flow?.dossier,chapter)) return {chapter,done:['expired']};
   const events = caseEvents[chapter].events, opening = events.open.source;
   const position = sceneOrder(frame.path,chapter,opening);
   const map = nativeInvestigationVisits(chapter,frame.path,flow?.vars?.chosenAreaFlag);
@@ -179,7 +180,7 @@ function resolveEvent(chapter, name) {
 }
 
 function blockedByRescue(dossier,chapter,key,event) {
-  if(!isPreventedCase(dossier,chapter))return false;
+  if(!isPreventedCase(dossier,chapter)&&!isExpiredCase(dossier,chapter))return false;
   // Earlier introductions and unrelated possessions remain available in the
   // saved chapter. Its discovery, consequences and investigation are cancelled.
   return !key.startsWith('book.') || event.requires.length>0;
@@ -196,7 +197,7 @@ function canTransition({progress,dossier,book},key){
   const {chapter,done}=progress;
   if(transitions[key].from!==chapter || progress.divergent)return false;
   const court=courtStatus({progress,dossier});
-  if(court.prevented)return false;
+  if(court.prevented||isExpiredCase(dossier,chapter))return false;
   if(key==='nextCycle')return done.includes('outcome');
   if(!done.includes('debate') || !court.open)return false;
   // A legacy save can have the published pages without their event receipt.
@@ -257,7 +258,7 @@ function startSecondCycle(state){
   dossier.player=previous.player;
   dossier.applied_events=previous.applied_events;
   for(const key of ['greeting_player_name','player_identity','identity_reveal','calendarVersion','outingSeed',
-    'prevented_cases','prevented_murders','leiaMemory','leiaChildhood']){
+    'prevented_cases','expired_cases','prevented_murders','leiaMemory','leiaChildhood']){
     if(Object.hasOwn(previous.globals,key))dossier.globals[key]=previous.globals[key];
   }
   Object.assign(dossier.globals,{playthrough:2,ap:1});
@@ -304,7 +305,7 @@ export function caseCandidate(progress,dossier,args,beat,book={},trusted=false) 
   // acquire the whole four-item bundle, especially on a changed branch.
   if(chapter==='Act01_Chapter05' && key==='book.Adv01.7')return;
   const next=chapter.slice(0,-1)+String(Number(chapter.slice(-1))-1);
-  const rescued=isPreventedCase(dossier,current) || progress.done.includes('rescue');
+  const rescued=isPreventedCase(dossier,current) || isExpiredCase(dossier,current) || progress.done.includes('rescue');
   if(chapter!==current && (next!==current || (rescued ? dossier?.globals?.calendarVersion===1 :
     !progress.done.some(k=>k==='outcome' || k==='provisional'))))return;
   const done=chapter===current ? progress.done : [];
@@ -383,7 +384,7 @@ export function reachCaseEvent(state,{chapter,key,suppressStill}) {
   if(state.progress.chapter!==chapter && (chapter==='Act02_Chapter06' ||
     state.progress.chapter.slice(0,5)!==chapter.slice(0,5)))return state;
   if(state.dossier?.globals?.calendarVersion===1 && state.progress.chapter!==chapter &&
-    (state.progress.done.includes('rescue') || isPreventedCase(state.dossier,state.progress.chapter)))return state;
+    (state.progress.done.includes('rescue') || isPreventedCase(state.dossier,state.progress.chapter) || isExpiredCase(state.dossier,state.progress.chapter)))return state;
   const done=state.progress.chapter===chapter ? state.progress.done : [];
   if(done.includes(key) || pair[1].requires.some(k=>!done.includes(k)))return state;
   let {dossier,book}=state;

@@ -15,7 +15,7 @@ export function explicitOvernightTurn(text){
   const action=text.trim().replace(/[。！!]+$/u,'').replace(/^我?(?:先|直接|就)?/u,'')
     .replace(/^吃完(?:晚?[饭餐])?(?:以后|后)?[，, ]*/u,'')
     .replace(/^回到?(?:自己的?)?(?:地下)?(?:屋|房间?|牢房|单间|监房|寝室)去?[，, ]*/u,'');
-  return /^(?:睡觉|睡一觉|过夜|就寝|(?:睡|休息|等|一直等|等待|跳过)到?(?:明早|明天(?:早上|早晨|清晨)?|天亮|次日(?:清晨)?|第二天(?:早上|清晨)?))$/u.test(action);
+  return /^(?:睡觉|睡一觉|过夜|就寝|(?:一觉睡|睡|休息|等|一直等|等待|跳过)到?(?:明早|明天(?:早上|早晨|清晨)?|天亮|次日(?:清晨)?|第二天(?:早上|清晨)?))$/u.test(action);
 }
 // An actual dinner action can precede a separate, explicit return to bed.
 // Require the player's own action and a complete final clause. Never turn a

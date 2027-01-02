@@ -3,6 +3,7 @@ import {serviceHost} from './resource/rolecard/tavern-server/host.mjs';
 // 由构建器注入固定仓库信息。聊天、卡片数据及输入框不能指定要执行的代码来源。
 export function createGitInstall(win, git, windows) {
   const name='third-party/manosaba';
+  const occupied=Symbol('extension install conflict');
   const local=['localhost','127.0.0.1','[::1]'].includes(win.location.hostname);
   const fail=message=>{throw Object.assign(Error(message),{installHint:message});};
   const ctx=()=>win.SillyTavern.getContext();
@@ -25,7 +26,11 @@ export function createGitInstall(win, git, windows) {
       fail('酒馆拒绝了请求。请刷新页面，确认当前登录账号有管理权限后重新检查。');
     }
     if(path==='/api/users/config/structured/save' && [404,405].includes(result.status))return null;
-    if(result.status===409)fail('已存在同名目录，文件未覆盖。请先重新检查安装状态。');
+    if(result.status===409) {
+      if(path==='/api/extensions/install')return occupied;
+      if(path==='/api/users/plugins/install')fail('Luker 报告安装冲突。请在「后端 → 服务端插件」核对 manosaba 的状态，再重新检查。');
+      fail('酒馆状态有变化。请刷新原页面，确认当前账号后重新检查。');
+    }
     if(!result.ok)fail(data && path.endsWith('/install')
       ? '酒馆从 Git 安装失败。请检查主机能否连接 GitHub、仓库是否已发布，再点「重新检查」。'
       : '酒馆没有提供可用的扩展管理接口。请核对宿主版本与账号权限。');
@@ -130,6 +135,16 @@ export function createGitInstall(win, git, windows) {
       if(!result?.ok || result.plugin?.directory!=='manosaba')fail('未能确认 Luker 的安装结果，请重新检查。');
     } else if(latest.kind==='windows' || latest.kind==='termux' || latest.serverAdmin) {
       const result=await request('/api/extensions/install',{url:git.url,global:false,branch:git.branch},180000);
+      if(result===occupied) {
+        // Another tab may have finished after discover. Never clone twice
+        // or trust paths from the error body. Use the usual account and
+        // release validation before allowing the service step.
+        if(!active())return;
+        const checked=await recheck(who,active);
+        if(checked.installed)return checked;
+        const hint='酒馆报告安装冲突，复查仍未识别到服务安装器。请等其他安装结束，再核对当前账号 extensions 下的 manosaba 同名目录。原文件已保留。';
+        throw Object.assign(Error(hint),{installHint:hint,extensionConflict:true});
+      }
       if(result?.folderName!=='manosaba')fail('酒馆返回的扩展目录与预期不同，请重新检查。');
     } else fail('请在运行酒馆的设备上安装。');
     if(!active())return;
@@ -137,5 +152,48 @@ export function createGitInstall(win, git, windows) {
     if(!ready.installed || ready.kind!==who.kind || ready.handle!==who.handle)fail('未能在原账号确认安装，请重新检查。');
     return ready;
   }
-  return {git,status,installGit,enableLuker,choose:windows?.choose,inspect:windows?.inspect};
+  let recovery;
+  async function repair(root,item,who,progress,active) {
+    const current=await recheck(who,active);
+    if(!windows || current.kind!=='termux' || current.installed || git.branch!=='main') {
+      fail('酒馆状态已变化，请点「重新检查」。');
+    }
+    // 只从固定发行仓库读取。清单须与发行版本一致，各成员通过摘要后才允许确认。
+    const release=await officialRelease().catch(e=>{
+      if(e.installHint)throw e;
+      fail('无法连接官方仓库。请检查网络，或导入作者提供的离线修复卡。');
+    });
+    if(!active())return;
+    // 返回上一步时只重查发行版本。仅缓存已全部核对成功的一套文件，
+    // 不保存账号、目录句柄或写权限，下次选择目录仍需复核每个文件。
+    const cached=recovery?.key===release.planSha256 ? recovery.files : null;
+    const files=cached || new Map();
+    const controller=new win.AbortController();
+    async function readFile(file) {
+      if(!active())throw Error('cancelled');
+      if(files.has(file))return files.get(file);
+      const url='https://raw.githubusercontent.com/eriribot/manosaba/main/'+file.split('/').map(encodeURIComponent).join('/');
+      const timer=win.setTimeout(()=>controller.abort(),30000);
+      try {
+        const res=await win.fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+          cache:'no-store',signal:controller.signal});
+        if (!res.ok) throw Error('HTTP '+res.status);
+        const bytes=new Uint8Array(await res.arrayBuffer());
+        files.set(file,bytes);
+        return bytes;
+      } catch {
+        fail('没有取全修复文件。请检查网络后重试，或在酒馆导入作者提供的离线修复卡。原文件已保留。');
+      } finally { win.clearTimeout(timer); }
+    }
+    try {
+      const setup=await windows.inspect(root,item,{...current,release},progress,readFile);
+      if(active() && !cached) {
+        const entry=recovery={key:release.planSha256,files};
+        win.setTimeout(()=>{if(recovery===entry)recovery=undefined;},120000);
+      }
+      return setup;
+    } finally { controller.abort(); }
+  }
+  return {git,status,installGit,enableLuker,choose:windows?.choose,inspect:windows?.inspect,
+    repair:windows && git.branch==='main' ? repair : undefined};
 }

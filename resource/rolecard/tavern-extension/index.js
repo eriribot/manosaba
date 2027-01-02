@@ -13,8 +13,10 @@ import {requestScene} from './director-writer.mjs';
 import {createServicePanel} from './service-panel.mjs';
 import {bindReleaseNotice} from './release-notice.mjs';
 import {directorRequest,manualDirector} from './manosaba-director-client.js';
+import {checkVariables} from './variable-assistant.mjs';
 import {handbookSwitches} from './manosaba-handbook.js';
 import {characters, chat as messages, this_chid as characterId, closeCurrentChat, deleteLastMessage, deleteMessage, getFirstDisplayedMessageId,
+  extension_prompt_types, extension_prompt_roles,
   getOverswipeBehavior, isGenerating, online_status, sendMessageAsUser, setSendButtonState, showMoreMessages, swipe, swipeState} from '/script.js';
 import {hasPendingFileAttachment} from '/scripts/chats.js';
 import {OVERSWIPE_BEHAVIOR, SWIPE_DIRECTION, SWIPE_SOURCE, SWIPE_STATE} from '/scripts/constants.js';
@@ -191,6 +193,9 @@ export function startLocalRenderer(createService,adapter) {
     }
   };
   let writer,manualScope;
+  // A single system message for this writer turn, independent of lore scans.
+  const setWriterSystem=(host,text)=>host.setExtensionPrompt('manosaba-current-floor',text,
+    extension_prompt_types.IN_PROMPT,0,false,extension_prompt_roles.SYSTEM);
   const director = {
     profile: async () => {
       const legacy=directorProfiles(context()).profileId,scope=room();
@@ -221,6 +226,7 @@ export function startLocalRenderer(createService,adapter) {
       return baseline;
     },
     arrange: (...args) => arrangeFloor(context(),...args),
+    review: (...args) => checkVariables(context(),...args),
     setWriter: (view,dual,playerText,retry=false) => {
       // Unwrap Izumi's user envelope across all phases so scene focus,
       // dynamic character rules and progress prompts see the player's actual words.
@@ -231,9 +237,9 @@ export function startLocalRenderer(createService,adapter) {
         scene:writerScene(requestScene(view),direction)};
       const host=context();
       writer.instructions=visibleWriterContext(view,dual,direction,host);
-      host.setExtensionPrompt('manosaba-current-floor',writer.instructions,0,0,false,0);
+      setWriterSystem(host,writer.instructions);
     },
-    clearWriter: () => {writer=undefined;context().setExtensionPrompt('manosaba-current-floor','',0,0,false,0);},
+    clearWriter: () => {writer=undefined;setWriterSystem(context(),'');},
   };
   window.manosabaDirector = {
     profiles: () => room() ? directorProfiles(context()) : null,
@@ -417,6 +423,7 @@ export function startLocalRenderer(createService,adapter) {
   }
   window.manosabaFloorHistory = {
     scheduleScene,
+    variables:replies.variables,
     undirectedNode: scope => sameRoom(scope,room()) && !busy() ? replies.undirectedFloor()?.id : null,
     retryDirector: (scope,id) => sameRoom(scope,room()) && !busy() && replies.retryDirector(id),
     entries(scope) {

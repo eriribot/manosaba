@@ -67,7 +67,8 @@ export function meetingPlace(dossier,progress,id,slot) {
   const at=(room,task)=>({room,task});
   const has=(...ids)=>ids.includes(id);
   const reached=adv=>done.some(key=>key.startsWith('book.Adv'+adv+'.'));
-  const prevented=done.includes('rescue') || g.prevented_cases?.[chapter];
+  const saved=done.includes('rescue') || g.prevented_cases?.[chapter];
+  const closed=saved || g.expired_cases?.[chapter]===true;
   const firstSaved=g.prevented_cases?.Act01_Chapter01;
   const story=firstChapter(progress);
   if(story && id==='Alisa' && !outing.alisaFree && (day<3 || day===3 && !evening))return null;
@@ -111,7 +112,7 @@ export function meetingPlace(dossier,progress,id,slot) {
         if(id==='Leia')return at('医务室','询问病人的情况');
       }
     }
-    if(day<=4 && id==='Noah' && !prevented)return at('牢房','忙着画画，连用餐都顾不上');
+    if(day<=4 && id==='Noah' && !closed)return at('牢房','忙着画画，连用餐都顾不上');
     if(day===3 && evening){
       if(id==='Leia')return at('会客厅','正在准备今晚的直播');
       const dinner={Ema:'端着餐盘向隔桌望去',Hanna:'伸手护住桌边的杯子',Sherry:'侧耳听隔桌聊街头艺术家',
@@ -129,7 +130,7 @@ export function meetingPlace(dossier,progress,id,slot) {
       if(id==='Hanna')return at('围墙','提醒同伴别走得太远');
     }
     if(day===4 && evening){
-      if(story && !prevented){
+      if(story && !closed){
         const debate={Ema:'劝大家先听一听',Sherry:'正在核对时间',Hanna:'紧挨着同伴',Meruru:'在一旁劝架',
           Nanoka:'追问发带的下落',Alisa:'被人叫住问话',Margo:'合上手里的书，望着门口'};
         if(debate[id])return at('娱乐室',debate[id]);
@@ -137,12 +138,12 @@ export function meetingPlace(dossier,progress,id,slot) {
         if(id==='Leia')return at('食堂','正要离席，可以在她走前发出邀约');
         if(has('Coco','Miria'))return at('会客厅','可约在这里碰面，一起筹备联动直播');
       }
-      if(prevented && g.leiaPromise && id==='Leia' && !g.leiaMemory)return at('娱乐室','正在排练「聚光灯熄灭之后」');
-      if(prevented && id==='Noah')return at('庭院','在画册上试着描摹晚霞');
-      if(!prevented && has('Ema','Meruru'))return at('牢房',id==='Ema'?'正朝诺亚的房门走去':'在地下过道等同伴去吃饭');
-      if(!prevented && id==='Leia')return at('会客厅','正在调试直播设备');
+      if(saved && g.leiaPromise && id==='Leia' && !g.leiaMemory)return at('娱乐室','正在排练「聚光灯熄灭之后」');
+      if(saved && id==='Noah')return at('庭院','在画册上试着描摹晚霞');
+      if(!closed && has('Ema','Meruru'))return at('牢房',id==='Ema'?'正朝诺亚的房门走去':'在地下过道等同伴去吃饭');
+      if(!closed && id==='Leia')return at('会客厅','正在调试直播设备');
     }
-    if(day===5 && morning && prevented && has('Noah','Leia'))return at('食堂',id==='Leia'?'在早餐桌边留了位置':'在餐巾边上画小人');
+    if(day===5 && morning && saved && has('Noah','Leia'))return at('食堂',id==='Leia'?'在早餐桌边留了位置':'在餐巾边上画小人');
   }
   if(chapter==='Act01_Chapter02'){
     // A02–06 are dated. A07–13 are relative to construction, not an invented day 11.
@@ -162,9 +163,9 @@ export function meetingPlace(dossier,progress,id,slot) {
     if(day===8 && !evening && !reached('05') && has('Ema','Sherry','Miria'))return at('围墙',
       {Ema:'蹲在墙根查看字迹',Sherry:'沿着墙根寻找更多记号',Miria:'掏出手机对准墙面'}[id]);
     if(day===8 && id==='Alisa')return at('湖边','独自在湖边考虑要不要帮忙');
-    if(outing.balloon==='lost' && outing.balloonDay===day && !prevented && has('Ema','Sherry','AnAn'))return at('围墙',
+    if(outing.balloon==='lost' && outing.balloonDay===day && !closed && has('Ema','Sherry','AnAn'))return at('围墙',
       {Ema:'弯腰捡起一块破布',Sherry:'仔细查看地上的碎片',AnAn:'呆坐在散落的布料旁'}[id]);
-    if((reached('05') || day>8) && !prevented && !outing.balloon && !reached('17')){
+    if((reached('05') || day>8) && !closed && !outing.balloon && !reached('17')){
       if(has('Hanna','Sherry'))return at('牢房',id==='Hanna'?'在玛格房里缝制热气球球皮':'在旁边帮忙展开球皮');
       if(id==='Meruru')return at('牢房','在一旁调停球皮缝制的分歧');
       if(id==='Margo')return at('招待所','清点越狱要带的食物和布料');
@@ -175,7 +176,7 @@ export function meetingPlace(dossier,progress,id,slot) {
   if(chapter==='Act01_Chapter03'){
     // A01, A04–13, A16. Do not assume a date for the illness or the picnic.
     if(reached('16') && id==='Ema')return at('牢房','需要静养，只适合短暂探望');
-    if(!reached('13') && !reached('16') && !prevented){
+    if(!reached('13') && !reached('16') && !closed){
       if(outing.picnic==='sick' && has('Ema','Sherry','Hanna','Meruru'))return at('牢房',
         {Ema:'发烧卧床，只适合短暂探望',Sherry:'在床边压低了声音',Hanna:'替艾玛整理毯子',Meruru:'正给艾玛量体温'}[id]);
       if(outing.picnic==='there' && has('Ema','Sherry','Hanna','Meruru'))return at('花田',
@@ -186,7 +187,7 @@ export function meetingPlace(dossier,progress,id,slot) {
         if(meeting[id])return at('会客厅',meeting[id]);
       }
     }
-    if(!prevented && !reached('13') && !reached('16') && (outing.picnic==='invite' || !outing.picnic && reached('11'))){
+    if(!closed && !reached('13') && !reached('16') && (outing.picnic==='invite' || !outing.picnic && reached('11'))){
       if(id==='Hanna')return at('牢房','正悄悄缝制一份慰问品');
       if(id==='Meruru')return at('医务室','正为野餐准备便当');
       if(id==='Coco')return at('娱乐室','正对着手机说话');
@@ -199,21 +200,21 @@ export function meetingPlace(dossier,progress,id,slot) {
     if(id==='Alisa' && evening)return at('湖边','在湖畔独自吹风');
     if(has('Meruru','Ema') && !evening)return at('会客厅',id==='Meruru'?'询问同伴要不要一起散步':'打算到宅邸里走走');
   }
-  if(chapter==='Act02_Chapter01' && day===4 && !evening && !reached('17') && !prevented){
+  if(chapter==='Act02_Chapter01' && day===4 && !evening && !reached('17') && !closed){
     if(has('Sherry','Hanna','Ema'))return at('图书室',{Sherry:'研究古书里的插画',Hanna:'在桌旁翻找资料',Ema:'凑近书页辨认图案'}[id]);
     if(has('Margo','Meruru','AnAn'))return at('医务室',{Margo:'靠着药柜听人说话',Meruru:'在桌上整理茶杯',AnAn:'捧着画本坐在床边'}[id]);
     if(id==='Alisa')return at('惩罚室外','手里攥着一张旧报纸');
     if(id==='Coco')return at('招待所','在水精之室摆弄手机');
     if(has('Noah','Hiro'))return at('玄关大厅',id==='Hiro'?'向同伴确认巡视路线':'打量哪面墙适合画画');
   }
-  if(chapter==='Act02_Chapter02' && day===12 && !evening && !prevented){
+  if(chapter==='Act02_Chapter02' && day===12 && !evening && !closed){
     if(has('Miria','AnAn'))return at('娱乐室',id==='Miria'?'对着影片揣摩船长的神态':'拿着剧本草稿对照影片');
     if(has('Ema','Hanna','Sherry'))return at('画室',{Ema:'核对道具清单',Hanna:'比量戏服的尺寸',Sherry:'帮忙整理道具'}[id]);
     if(has('Leia','Noah','Alisa'))return at('庭院',{Leia:'向同伴展示舞台背景草图',Noah:'比对舞台布景的颜色',Alisa:'靠在树下编吊床的绳子'}[id]);
     if(id==='Coco')return at('淋浴房','在门口拍墙上的涂鸦');
     if(id==='Nanoka')return at('湖边','在草丛里寻找发带');
   }
-  if(chapter==='Act02_Chapter03' && slot===1 && !prevented && !reached('12')){
+  if(chapter==='Act02_Chapter03' && slot===1 && !closed && !reached('12')){
     if(has('Alisa','Leia'))return at('庭院',id==='Alisa'?'躲着来邀请她上场的人':'在找扮演小仙子的人选');
     if(has('Noah','AnAn'))return at('画室',id==='Noah'?'正把画布一张张归位':'握着钢笔修改台词');
     if(has('Miria','Ema'))return at('娱乐室',id==='Miria'?'正举着手机拍照':'对着镜头有些不知所措');

@@ -1,4 +1,4 @@
-// Windows 和安卓共用目录安装器。安卓只读受检的 Git 安装清单，不走旧卡内 ZIP。
+// Windows 和安卓共用目录安装器。安卓只用受检的发行清单和文件，不走旧卡内 ZIP。
 export function createWindowsInstall(win, pinned, plan) {
   const {location, navigator} = win;
   const platform=navigator.userAgentData?.platform || navigator.userAgent;
@@ -36,11 +36,17 @@ export function createWindowsInstall(win, pinned, plan) {
     if (!version.agent?.startsWith('SillyTavern:') || version.lukerVersion || me.admin!==true || !validName(me.handle)) return null;
     return {version:version.pkgVersion,handle:me.handle};
   }
-  async function readGit(extensions,item,release,progress) {
-    const source=await find(extensions,service,true);
-    const index=source && await find(source,'install-set.json');
-    if (!index) fail('该账号下没有找到刚安装的 Git 扩展。请核对所选酒馆。');
-    const raw=await read(index);
+  async function readGit(extensions,item,release,progress,repairSource) {
+    // 409 时不读取、移动或覆盖冲突目录。替代来源仍须通过同一套清单和逐文件校验。
+    let source, raw;
+    if (repairSource) {
+      raw=await repairSource('install-set.json');
+    } else {
+      source=await find(extensions,service,true);
+      const index=source && await find(source,'install-set.json');
+      if (!index) fail('该账号下没有找到刚安装的 Git 扩展。请核对所选酒馆。');
+      raw=await read(index);
+    }
     if (await hash(raw)!==release.planSha256 || item.data?.sha256!==pinned) {
       fail('所选扩展与此安装器版本不同。请刷新酒馆，从扩展设置打开当前的服务安装器。');
     }
@@ -63,12 +69,18 @@ export function createWindowsInstall(win, pinned, plan) {
       if (!parts.every(validName) || server.has(path) || !Number.isSafeInteger(size) || size<0 || size>8*1024*1024) {
         fail('Git 安装清单无效。');
       }
-      const name=parts.pop();
-      const folder=await directory(parts.join('/'));
-      const handle=folder && await find(folder,name);
-      const file=handle && await handle.getFile();
-      if(!file || file.size!==size)fail('Git 扩展文件缺失或大小不同，请检查扩展后重试。');
-      const bytes=new Uint8Array(await file.arrayBuffer());
+      let bytes;
+      if (repairSource) {
+        bytes=await repairSource(path,size);
+        if (bytes.length!==size) fail('修复文件不完整，已停止安装。请重新检查。');
+      } else {
+        const name=parts.pop();
+        const folder=await directory(parts.join('/'));
+        const handle=folder && await find(folder,name);
+        const file=handle && await handle.getFile();
+        if(!file || file.size!==size)fail('Git 扩展文件缺失或大小不同，请检查扩展后重试。');
+        bytes=new Uint8Array(await file.arrayBuffer());
+      }
       if(await hash(bytes)!==digest)fail('Git 扩展校验未通过，已停止安装并保留原文件。');
       server.set(path,bytes);
       progress?.(server.size,table.server.length);
@@ -165,7 +177,10 @@ export function createWindowsInstall(win, pinned, plan) {
     }
     return others.sort();
   }
-  async function inspect(root, item, who, progress) {
+  async function inspect(root, item, who, progress, repairSource) {
+    if (repairSource && (!android || !plan.git || who.kind!=='termux' || who.installed)) {
+      fail('仅支持本机 Termux 酒馆的首次安装修复。');
+    }
     const wrong=android ? '请点左上角菜单，选择 Termux → SillyTavern，里面应有 server.js 和 config.yaml。'
       : '请选择平时双击 Start.bat 的 SillyTavern 文件夹，里面应有 server.js 和 config.yaml。';
     const pkg=await find(root,'package.json'), cfg=await find(root,'config.yaml');
@@ -200,7 +215,7 @@ export function createWindowsInstall(win, pinned, plan) {
       fail('检测到已有魔裁组件，已保留原目录。请先重启酒馆，再点「重新检查」。');
     }
     const others=config.changed ? await otherPlugins(plugins) : [];
-    const {server,client}=plan.git ? await readGit(extensions,item,release,progress) : await unpack(item);
+    const {server,client}=plan.git ? await readGit(extensions,item,release,progress,repairSource) : await unpack(item);
     const dataRoot=parts.join('/');
     const settings={stDataRoot:dataRoot};
     if (!android) settings.mediaHome=dataRoot+'/_manosaba/resources';

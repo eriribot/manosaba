@@ -1,7 +1,8 @@
-import {PrisonModel,commitDossierEvent,isPreventedCase,readDossier,filterBranchBook} from './manosaba-prison-model.js';
+import {PrisonModel,commitDossierEvent,isPreventedCase,isExpiredCase,readDossier,filterBranchBook} from './manosaba-prison-model.js';
 import {relation,relationOffers} from './manosaba-relations.js';
 import {bondScenes} from './manosaba-bond-scenes.js';
 import {overnightTurn} from './manosaba-ai-protocol.js';
+import {mapAdvRecommendation} from './manosaba-adv-flow.js';
 import {hasStoryTime,incidentClock,morningDay} from './manosaba-story-time.js';
 
 import {meetingPlace,observeOuting,outingSeed} from './manosaba-outings.js';
@@ -59,7 +60,7 @@ export function freeTimeView(dossier,progress,legacy=false,previousSchedule=fals
   const g=dossier?.globals||{}, day=g.day||1,period=g.period||slots[0],ap=g.ap??1;
   const chapter=progress?.chapter, saved=isPreventedCase(dossier,first);
   const firstSaved=chapter===first && saved;
-  const busy=progress?.done?.some(id=>!id.startsWith('book.') && id!=='rescue');
+  const busy=progress?.done?.some(id=>!id.startsWith('book.') && id!=='rescue' && id!=='expired');
   const story=firstChapter(progress);
   const available=!!(g.calendarVersion===1 && chapter && !busy && ap>0 && !g.pendingActivity && !['深夜','凌晨'].includes(period) &&
     (!story || story.phase==='free'));
@@ -79,7 +80,7 @@ export function freeTimeView(dossier,progress,legacy=false,previousSchedule=fals
       const bond=!previousSchedule && availableBond(dossier,actor);
       const {room,task}=bond || place;
       const start=activities.length;
-      if(story && day===4 && period==='傍晚' && !saved && ['Leia','Noah'].includes(actor)){
+      if(story && day===4 && period==='傍晚' && !saved && !isExpiredCase(dossier,first) && ['Leia','Noah'].includes(actor)){
         const label=actor==='Leia'?'陪蕾雅排练一小时':'给诺亚当一小时模特';
         add('hour.'+actor,label,room,'约她从晚上八点到九点一起活动，先听她本人答复。',actor);
       }
@@ -172,8 +173,10 @@ export function mapCalendar(dossier,progress,previousSchedule=false) {
   if(tour)return tour;
   const now=freeTimeView(dossier,progress,false,previousSchedule);
   const next=morningState(dossier,progress);
-  if(!next)return now;
-  const view=freeTimeView(next.dossier,next.progress,false,previousSchedule);
+  const view=next?freeTimeView(next.dossier,next.progress,false,previousSchedule):now;
+  const recommendation=view.available && mapAdvRecommendation(next || {dossier,progress},view.activities);
+  if(recommendation)view.recommendation=recommendation;
+  if(!next)return view;
   const dawn=view.day===now.day?'天亮':'明早';
   const wake={id:'wake',label:'只休息到'+dawn,room:'牢房',cost:0,
     description:(dawn==='天亮'?'回房休息，停在清晨':'回房过夜，停在明早')+'放风时。保留行动点，不跳到下一案。'};
@@ -235,7 +238,17 @@ function bookedActivity(view,id,dossier){
   return a;
 }
 
-export function chosenActivity(state,turn){
+// The header identifies a paid map slot. The player may rewrite the scene
+// inside the brackets. Only the reached map supplies the actor, cost and task.
+// Promises, bonds and exceptional events keep their separate confirmation rules.
+function mapSlot(view,id){
+  if(!view.available)return;
+  const a=view.activities.find(row=>row.id===id);
+  if(a?.cost===1&&!a.bond&&!a.event&&(!a.actor||id.startsWith('visit.')))
+    return {...a,mapSlot:true};
+}
+
+export function chosenActivity(state,turn,mapVersion=state?.mapActionVersion){
   const g=state?.dossier?.globals;
   if(g?.pendingActivity){
     if(g.pendingActivity.startsWith('memory.')){
@@ -254,7 +267,21 @@ export function chosenActivity(state,turn){
     const activity=view.activities.find(a=>a.id===g.pendingActivity);
     if(activity)return {...activity,continuing:true};
   }
-  const match=[...String(turn?.text||'').matchAll(/【导演指令：放风\/([a-zA-Z.]+)\/(\d+)\/([^ ]+) [^】\n]+】/gu)];
+  const input=String(turn?.text||'');
+  if(mapVersion===1 && input.includes('【导演指令：放风/')){
+    if(input.match(/【导演指令：/gu)?.length!==1)return;
+    const header=/【导演指令：放风\/([A-Za-z.]+)\/(\d+)\/([^\s】]+)\s+[^】]*】/u.exec(input);
+    if(!header||!g)return;
+    const [,key,day,period]=header;
+    if(day===String(g.day)&&period===g.period){
+      const next=key.startsWith('next.');
+      const schedule=next?mapCalendar(state.dossier,state.progress):freeTimeView(state.dossier,state.progress);
+      const picked=mapSlot(schedule,next?key.slice(5):key);
+      if(picked&&!next)return picked;
+      if(picked&&schedule.upcoming)return {...picked,morning:morningState(state.dossier,state.progress)};
+    }
+  }
+  const match=[...input.matchAll(/【导演指令：放风\/([a-zA-Z.]+)\/(\d+)\/([^ ]+) [^】\n]+】/gu)];
   if(!match.length && afterCourt(state?.progress) && overnightTurn(turn?.text)){
     const morning=morningState(state.dossier,state.progress);
     if(morning)return {id:'wake',room:'牢房',cost:0,morning};
@@ -322,15 +349,30 @@ export function jumpToSecond(state) {
 
 // All people involved share the same chapter switch. A disclosed concern
 // expires when acted on. The model cannot submit a raw switch or a chapter ID.
-function resolveIncident(state,chapter){
+function resolveIncident(state,chapter,reviewed=false){
   const dossier=readDossier(state.dossier);
   const result=commitDossierEvent(dossier,'case/'+chapter+'/rescue',[{action:'prevent',options:{caseId:chapter}}]);
   if(!result.applied)return state;
   const companion=companionFor(dossier,chapter);
   if(companion)dossier.globals.companion=companion;
   const progress=chapter===state.progress.chapter?
-    {...(firstChapter(state.progress) && state.progress),chapter,done:[...state.progress.done,'rescue']}:state.progress;
+    {...((reviewed||firstChapter(state.progress)) && state.progress),chapter,done:[...state.progress.done,'rescue']}:state.progress;
   if(progress!==state.progress)delete progress.confided;
+  return {...state,dossier,progress,book:filterBranchBook(dossier,state.book)};
+}
+
+// The same original case can close without establishing a death or a rescue.
+// Expiry never grants credit, unlocks a bond, or confirms a living witness.
+export function settleCaseReview(state,review){
+  const {chapter}=state.progress;
+  if(!review||review.chapter!==chapter||!beforeIncident(state.progress)||
+    isExpiredCase(state.dossier,chapter)||isPreventedCase(state.dossier,chapter))return state;
+  if(review.decision==='resolved')return resolveIncident(state,chapter,true);
+  if(review.decision!=='expired')return state;
+  const dossier=readDossier(state.dossier);
+  (dossier.globals.expired_cases??={})[chapter]=true;
+  const progress={...state.progress,done:[...state.progress.done,'expired']};
+  delete progress.confided;
   return {...state,dossier,progress,book:filterBranchBook(dossier,state.book)};
 }
 
@@ -443,7 +485,7 @@ export function narrativeStep(state,line,activity) {
     .filter(s=>!/假如|要是|据说|转述|录音|回放|[?？]/u.test(s)).join('');
   if(!text || line.text.startsWith('（'))return state;
   const story=firstChapter(state.progress);
-  if(story?.phase==='Adv22' || story && g.day>=5 && !state.progress.done.includes('rescue'))return state;
+  if(isExpiredCase(state.dossier,first)||story?.phase==='Adv22' || story && g.day>=5 && !state.progress.done.includes('rescue'))return state;
   if(!story && !activity && !speaker && g.outingSeed!=null && g.day===1 && g.period==='午后' &&
     !/明天|回忆|可能|打算|如果|还没/u.test(text) && /晚(?:餐|饭)(?:时间到了|已经开始|结束|后放风)|(?:吃完|用完)(?:了)?晚(?:餐|饭)/u.test(text)){
     const dossier=readDossier(state.dossier);
@@ -537,19 +579,19 @@ export function finishActivity(state,action,nodeId,lines,trust,waiting=false){
   // Branching away before the return cancels the reservation without
   // unlocking the memory, paying for it or starting it again on this turn.
   if(action.bond && action.continuing && !memoryPlayed(dossier,actor) ||
-      state.progress.done.some(k=>k!=='rescue'&&!k.startsWith('book.'))){
+      state.progress.done.some(k=>k!=='rescue'&&k!=='expired'&&!k.startsWith('book.'))){
     if(!g.pendingActivity)return state;
     delete g.pendingActivity;
     return {...state,dossier};
   }
-  if(waiting && id!=='rest' && !(id.startsWith('resolve.') && state.progress.done.includes('rescue'))){
+  if(waiting && !action.mapSlot && id!=='rest' && !(id.startsWith('resolve.') && state.progress.done.includes('rescue'))){
     g.pendingActivity=id;
     return {...state,dossier};
   }
   delete g.pendingActivity;
   // Both a spoken promise and keeping her company for the full hour can
   // rescue Leia during this slot. Reserve her secret before awarding the visit.
-  const savesFirstCase=scheduled && !isPreventedCase(dossier,first) && coveredHour(state,action,lines);
+  const savesFirstCase=scheduled && !isPreventedCase(dossier,first) && !isExpiredCase(dossier,first) && coveredHour(state,action,lines);
   if(id==='confide.Leia' && (savesFirstCase || isPreventedCase(dossier,first)))
     action={...action,awarded:true};
   if(actor){
@@ -564,7 +606,7 @@ export function finishActivity(state,action,nodeId,lines,trust,waiting=false){
       memoryPlayed(dossier,actor);
     if(rejected || !p || PrisonModel.fateOf(p)!=='alive' || !alreadyMet && !lines.some(l=>!l.player && (needsVoice ?
       !l.thought && l.speaker===p.name : l.speaker===p.name || l.text.includes(p.name.slice(-2))))) {
-      if(!scheduled)return action.continuing?{...state,dossier}:state;
+      if(!scheduled&&!action.mapSlot)return action.continuing?{...state,dossier}:state;
       // A booked slot can expire without anyone speaking or earning trust.
       dossier.applied_events.push(key);
       if(rejected)action={id:'rest'};
@@ -577,12 +619,12 @@ export function finishActivity(state,action,nodeId,lines,trust,waiting=false){
     if(savesFirstCase)reached=resolveIncident(reached,first);
     const next=nextSlot(reached,action,lines);
     const advanced=enterTime(reached,next,id.startsWith('comfort.')?actor:undefined);
-    return next?.day>=6 && isPreventedCase(advanced.dossier,first)?jumpToSecond(advanced):advanced;
+    return next?.day>=6 && (isPreventedCase(advanced.dossier,first)||isExpiredCase(advanced.dossier,first))?jumpToSecond(advanced):advanced;
   }
   const slot=currentSlot(g.period);
   const day=g.day+Number(slot===2);
   setTime(dossier,day,slots[(slot+1)%3],1,id.startsWith('comfort.')?actor:undefined);
-  if(state.progress.chapter===first && isPreventedCase(dossier,first) && day>=6)
+  if(state.progress.chapter===first && (isPreventedCase(dossier,first)||isExpiredCase(dossier,first)) && day>=6)
     return jumpToSecond({...state,dossier});
   return {...state,dossier};
 }

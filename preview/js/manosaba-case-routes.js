@@ -77,7 +77,7 @@ export function nextChapter(chapter){
 export function jumpPlan(dossier,progress){
   if(!progress || !dossier || dossier.globals.pendingActivity)return;
   const {chapter,done}=progress;
-  const closed=id=>Boolean(dossier.globals.prevented_cases?.[id]);
+  const closed=id=>Boolean(dossier.globals.prevented_cases?.[id]||dossier.globals.expired_cases?.[id]===true);
   if(!closed(chapter) && !done.includes('outcome') && !beforeIncident(progress))return;
   let target=done.includes('outcome')?nextChapter(chapter):chapter;
   const companions=[];

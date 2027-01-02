@@ -29,8 +29,11 @@ export function overnightBrief(text) {
 export function supperBrief(text) {
   if(!text)return;
   const action=text.replace(/“[^”]*(?:”|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|"[^"]*(?:"|$)/gu,' ');
-  const sentences=action.split(/[。！!；;\n]/u);
-  const wait=/^(?:我)?(?:先|直接|就|再|然后)?(?:在(?:牢房|床上|单间)(?:里|内)?)?(?:休息|睡|等|一直等|等候|等待|闭目养神|跳过|快进|消磨时间)(?:至|到)?(?:(?:晚上|下午|傍晚)?[五5]点|17[:：]00|十七[点时]|晚(?:餐|饭))(?:时间|通知|铃声|开始|送达|响起|到来|时间到了|通知响起|放风(?:开门|解锁)?|开门)?$/u;
+  // Accept a continuous wait-and-move instruction. Only the classifier
+  // sees this boundary, never alter the player's actual words.
+  const sentences=action.replace(/(等(?:候|待)?到(?:[五5]点|17[:：]00|十七[点时]|晚[餐饭]))(?=(?:直接)?(?:去|到|进|前往))/gu,'$1，')
+    .split(/[。！!；;\n]/u);
+  const wait=/^(?:我)?(?:先|直接|就|再|然后)?(?:在(?:牢房|房间|床上|单间)(?:里|内)?)?(?:休息|睡|等|一直等|等候|等待|闭目养神|跳过|快进|消磨时间)(?:至|到)?(?:(?:晚上|下午|傍晚)?[五5]点|17[:：]00|十七[点时]|晚(?:餐|饭))(?:时间|通知|铃声|开始|送达|响起|到来|时间到了|通知响起|放风(?:开门|解锁)?|开门)?$/u;
   for(const [i,sentence] of sentences.entries()){
     if(/[?？]|如果|假如|要是|明天|打算|计划|考虑|也许|可能|要不要/u.test(sentence))continue;
     const parts=sentence.split(/[，,]/u),index=parts.findIndex(s=>wait.test(s.trim()));
@@ -38,7 +41,7 @@ export function supperBrief(text) {
     const after=[...parts.slice(index+1),...sentences.slice(i+1)];
     const meal=after.some(s=>!/[?？]|不去|打算|计划|如果|明天/u.test(s) &&
       /(?:去|到|进|往).{0,12}食堂|(?:一起|去)吃晚[餐饭]|去端.{0,5}饭/u.test(s));
-    return {focus:'Adv06',variant:meal?'toDinner':'waitDinner',cue:meal?
+    return {focus:'Adv06',variant:meal?'toDinner':'waitDinner',...(meal && {destination:'食堂'}),cue:meal?
       '男主在0号临时单间先完成开门前的行动。写清第1天傍晚17:00集合通知响起、牢门解锁，再接玩家去食堂吃晚饭的行动。食堂自助取餐、自由就座。盘里是颜色古怪、看不出原料的黏糊饭菜，另有一颗完整的苹果。诺亚和亚里沙没有来。写到眼下的用餐互动就停。':
       '男主在0号临时单间等晚餐。写到第1天傍晚17:00手机响起集合通知就停。'};
   }
@@ -158,7 +161,7 @@ function evidence(lines,playerName) {
       if(!s.trim())continue;
       if(carryingLast && followsCarry(s))leftWithBody=true;
       carryingLast=false;
-      if(hypothetical.test(s) || /(?:没有|并未|不曾|未能|没)(?:逃|跑|追|挥|离|回|走|冲|拔|挡|动|拦|躲|出|退|查|掏|摸|举|扛|抬|抱|背|拎|消失|分|形成)|没能|未曾|尚未|并不打算/u.test(s))continue;
+      if(hypothetical.test(s) || /(?:没有|并未|不曾|未能|没)(?:逃|跑|追|挥|离|回(?!应|答|复|头|望|看|忆|想|话)|走|冲|拔|挡|动|拦|躲|出|退|查|掏|摸|举|扛|抬|抱|背|拎|消失|分|形成)|没能|未曾|尚未|并不打算/u.test(s))continue;
       const lift=s.match(carrying);
       carryingLast=!!lift && !/不曾|并不|没有|未能|没再|正想/u.test(s);
       if(carryingLast && followsCarry('看守'+s.slice(lift.index+lift[0].length)))leftWithBody=true;

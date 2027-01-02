@@ -4,7 +4,7 @@ import {bindPanelTouch} from './release-notice.mjs';
 export function panelSource(){return bindPanelTouch.toString()+'\n'+createServicePanel.toString();}
 export function createServicePanel(win, current, getHeaders, pinned = '', localNotes = null, desktop = null) {
   const doc = win.document, base = '/api/plugins/manosaba/';
-  let journalSize;
+  let journalSize, blockedInstall;
   let dialog, timer, href, serial = 0, selected, busy = false, heading, note, buttons, bar, details, extraBox;
   const errors = {
     space: '空间不足，请先清理旧版资源或腾出更多磁盘空间。',
@@ -43,6 +43,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     },3000);
   }
   function close() {
+    blockedInstall=undefined;
     const watching=dialog?.hasAttribute('data-progress');
     journalSize?.disconnect();
     serial++;
@@ -711,6 +712,23 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     else group('screen','重启后下载资源','下一步','完全退出再打开 Luker，回到「安装与资源」下载画质包。');
     again(buttons,who.enabled);
   }
+  function needPicker() {
+    present('请用手机浏览器打开','请用新版 Edge 普通标签页打开本机酒馆，登录原账号后回到这张卡。');
+    details.textContent=win.location.origin;
+    group('folder','授权文件夹','安卓','浏览器需要支持选择文件夹。请保持酒馆运行，授权时选择 Termux → SillyTavern。');
+    again();
+  }
+  function termuxConflict(who,message='') {
+    if (!desktop.choose || !desktop.repair) return needPicker();
+    const offline=desktop.repairOnly;
+    present(message?'修复未完成':offline?'修复首次安装':'安装器目录被占用',message ||
+      (offline?'使用修复卡内的程序，保留原角色卡和聊天。':'将从官方仓库获取程序，保留同名目录和原文件。'));
+    action(buttons,'一键修复',event=>chooseFolder(event,who,true),true);
+    again();
+    group('folder','选择酒馆文件夹','第 1 步','点左上角 ☰ → Termux → SillyTavern，再点「使用此文件夹」。');
+    group('patch','确认修复',who.handle,'确认账号后允许保存更改。只安装服务和账号舞台，不动存档和资源。');
+    group('screen','重启酒馆','最后一步','看到安装成功提示再重启，回到原聊天打开「安装与资源」。');
+  }
   function gitStep(who) {
     const installer=desktop;
     if(who.kind==='remote' && !who.serverAdmin) {
@@ -728,6 +746,9 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     if(luker && who.enableFirst)return lukerStep(who,installer);
     const mobileFolder=termux && installer.choose && installer.inspect;
     if(!who.installed) {
+      const conflict=termux && blockedInstall?.installer===installer &&
+        blockedInstall.handle===who.handle && blockedInstall.version===who.version;
+      if(conflict || (termux && installer.repairOnly))return termuxConflict(who);
       present(who.serverAdmin?'服务器首次安装':'首次安装',who.serverAdmin?
         '请由能管理服务器的服主操作。\n先用酒馆安装扩展，再复制一条命令到服务器。':
         luker ? '通过 Luker 从 Git 安装服务插件。\n插件会在重启后随酒馆运行。' :
@@ -748,6 +769,11 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
           if(valid())gitStep(installed);
         } catch(e) {
           if(valid()) {
+            if(termux && e.extensionConflict){
+              blockedInstall={installer,handle:who.handle,version:who.version};
+              gitStep(who);
+              return;
+            }
             present('安装未完成',e.installHint || '请检查网络与酒馆状态，再点「重新检查」。');
             again();
           }
@@ -755,19 +781,10 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       },true);
       again();return;
     }
+    blockedInstall=undefined;
     if(luker)return lukerStep(who,installer);
     if(who.serverAdmin)return serverStep(who);
-    if(termux && !mobileFolder) {
-      if(!/^[A-Za-z0-9_-]+$/.test(who.handle)) {
-        present('请由服主完成安装','该账号需要自定义路径，请按 Git 仓库里的安装说明操作。');again();return;
-      }
-      const command='cd "$HOME/SillyTavern" && node "data/'+who.handle+'/extensions/manosaba/install-host.mjs"';
-      present('扩展已安装','当前浏览器无法授权文件夹。请用新版 Edge 打开本机酒馆继续自动安装。\n也可在 Termux 新会话执行下方命令，仅适用于默认目录。');
-      details.textContent=command;
-      group('folder','安装服务插件',who.handle,'核对 Git 文件，备份配置并开启服务插件。其他已装插件也会随酒馆启用。');
-      group('screen','重启酒馆','下一步','安装成功后，保存进度并重启原会话中的酒馆，再回到这张卡下载资源。');
-      copyText('复制安装命令',command);again();return;
-    }
+    if(termux && !mobileFolder)return needPicker();
     firstInstall(who);
   }
   function firstInstall(who, message = '') {
@@ -780,35 +797,44 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
     group('patch','确认安装','第 2 步',mobile ?
       '允许查看所选目录，核对账号后点「确认安装」和「保存更改」。' : '核对账号后，允许 Chrome 写入该文件夹。');
     group('screen','重启酒馆','第 3 步','重新打开这张卡，选择要下载的画质。');
-    action(buttons,'选择酒馆文件夹',async event=>{
-      if (!event.isTrusted) return;
-      const id=++serial; busy=true;
-      try {
-        const root=await desktop.choose();
-        if (id!==serial || !active()) return;
-        present('正在核对安装位置',git?'正在逐个检查酒馆从 Git 取得的文件。':'检查当前酒馆、账号和卡内程序。');
-        const setup=await desktop.inspect(root,current(),who,(n,total)=>{
-          if(id!==serial || !active())return;
-          bar.hidden=false;bar.max=total;bar.value=n;
-          details.textContent='已检查 '+n+' / '+total+' 个文件';
-        });
-        if (id!==serial || !active()) return;
-        present('确认安装到本机','服务插件将随酒馆运行。请只安装来自可信作者的角色卡。');
-        group('folder',setup.name,'版本 '+who.version,'服务插件 · plugins/manosaba');
-        group('screen','账号舞台',who.handle,'扩展 · extensions/manosaba-stage');
-        group('edit','服务插件',setup.changed?'需开启':'已开启',setup.changed?
-          '先备份 config.yaml，再开启服务插件。'+(setup.others.length?'重启也会加载已有插件，请先核对：'+setup.others.join('、'):''):
-          '沿用当前酒馆配置。');
-        action(buttons,'确认安装',e=>{if(e.isTrusted) return installToFolder(setup,who);},true);
-        action(buttons,'返回',()=>firstInstall(who));
-      } catch(e) {
-        if (id===serial && active()) firstInstall(who,e.name==='AbortError'?'已取消选择。':e.installHint || '无法读取此目录，请重新选择酒馆文件夹。');
-      } finally { if (id===serial) busy=false; }
-    },true);
+    action(buttons,'选择酒馆文件夹',event=>chooseFolder(event,who),true);
     if(!git)action(buttons,'下载服务扩展',download);
     again();
   }
-  async function installToFolder(setup,who) {
+  async function chooseFolder(event,who,repair=false) {
+    const installer=desktop;
+    const back=repair?termuxConflict:firstInstall;
+    if (!event.isTrusted) return;
+    const id=++serial; busy=true;
+    const valid=()=>id===serial && active() && desktop===installer;
+    try {
+      const root=await installer.choose();
+      if (!valid()) return;
+      present(repair?'正在准备修复':'正在核对安装位置',repair?
+        (installer.repairOnly?'正在核对修复卡内的程序。':'正在获取并核对官方程序，请保持页面打开。'):
+        installer.git?'正在逐个检查酒馆从 Git 取得的文件。':'检查当前酒馆、账号和卡内程序。');
+      const progress=(n,total)=>{
+        if(!valid())return;
+        bar.hidden=false;bar.max=total;bar.value=n;
+        details.textContent='已检查 '+n+' / '+total+' 个文件';
+      };
+      const setup=repair ? await installer.repair(root,current(),who,progress,valid)
+        : await installer.inspect(root,current(),who,progress);
+      if (!valid()) return;
+      present(repair?'确认修复到本机':'确认安装到本机',repair?
+        '将安装服务和账号舞台。已有同名目录会保留，重启后服务随酒馆运行。':'服务插件将随酒馆运行。请只安装来自可信作者的角色卡。');
+      group('folder',setup.name,'版本 '+who.version,'服务插件 · plugins/manosaba');
+      group('screen','账号舞台',who.handle,'扩展 · extensions/manosaba-stage');
+      group('edit','服务插件',setup.changed?'需开启':'已开启',setup.changed?
+        '先备份 config.yaml，再开启服务插件。'+(setup.others.length?'重启也会加载已有插件，请先核对：'+setup.others.join('、'):''):
+        '沿用当前酒馆配置。');
+      action(buttons,repair?'确认修复':'确认安装',e=>{if(e.isTrusted && valid()) return installToFolder(setup,who,back);},true);
+      action(buttons,'返回',()=>back(who));
+    } catch(e) {
+      if (valid()) back(who,e.name==='AbortError'?'已取消选择。':e.installHint || '无法读取此目录，请重新选择酒馆文件夹。');
+    } finally { if (id===serial) busy=false; }
+  }
+  async function installToFolder(setup,who,back) {
     const id=++serial; busy=true;
     const valid=()=>id===serial && active();
     present('正在安装','请允许浏览器保存更改，完成前保持页面打开。');
@@ -846,7 +872,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       };
       timer=win.setTimeout(waitForService,2500);
     } catch(e) {
-      if (valid()) firstInstall(who,e.installHint || '浏览器未能写入全部文件。请检查权限和磁盘空间，再选同一目录重试。');
+      if (valid()) back(who,e.installHint || '浏览器未能写入全部文件。请检查权限和磁盘空间，再选同一目录重试。');
     } finally { if (id===serial) busy=false; }
   }
   function later(id) {
@@ -1605,7 +1631,7 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       const request = p => win.fetch(base + p, {
         credentials: 'same-origin', cache: 'no-store', redirect: 'manual', signal: win.AbortSignal.timeout(15000),
       });
-      const status = await request('setup' + (deep ? '?check=1' : '?progress=1'));
+      const status = await request('setup' + (deep && !desktop?.repairOnly ? '?check=1' : '?progress=1'));
       if (id !== serial || !active()) return;
       let s = await status.json().catch(() => null);
       if (status.status === 404) {
@@ -1638,6 +1664,11 @@ export function createServicePanel(win, current, getHeaders, pinned = '', localN
       }
       if (id !== serial || !active()) return;
 
+      if (desktop?.repairOnly) {
+        present('酒馆服务已启动','无需重复安装。请回到原角色卡，在「安装与资源」里检查更新或下载资源。');
+        action(buttons,'关闭修复面板',close,true);
+        return;
+      }
       if (s.manager && s.programUpdate) {
         if (!show) return;
         present('正在更新程序', '');

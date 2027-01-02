@@ -138,7 +138,7 @@ function directorScene(view,transcript,candidates){
   const rules=[directorFormat,'本楼起点为'+phase+'。'];
   const localEnding=originalVerdict(view?.caseChapter);
   if(localEnding && view.deductionContext)
-    rules.push('从表决到散庭，'+localPlayback+'只排散庭后会客厅的正文，不重排结案或回忆。',trackGuide(localEnding));
+    rules.push('从表决到散庭，'+localPlayback+'只排散庭后'+setting.scene+'的正文，不重排结案或回忆。',trackGuide(localEnding));
   if(day)rules.push(postVerdictGuide(view,localEnding));
   const memory=courtMemoryGuide(view);
   if(memory)rules.push(memory);
@@ -626,12 +626,16 @@ async function retryFaces(rows,baseline,request,playerName,reel){
   return Object.fromEntries([...faces].map(([n,face])=>[n,{actor:actorId(rows[n-1].姓名),face}]));
 }
 
+export function deputyRequest(context,profileId,signal){
+  const service = context.ConnectionManagerRequestService;
+  return (messages,maxTokens)=>profileId===manualDirector ? directorRequest('arrange',{messages},signal) :
+    service.sendRequest(profileId,service.constructPrompt(messages,profileId),maxTokens ?? directorMaxTokens,{stream:false,signal,extractData:true,includePreset:false,includeInstruct:false});
+}
+
 export async function arrangeFloor(context, profileId, text, baseline, signal, playerName, facesOnly=false) {
   if (!profileId) return '';
   baseline=requestScene(baseline);
-  const service = context.ConnectionManagerRequestService;
-  const request=(messages,maxTokens)=>profileId===manualDirector ? directorRequest('arrange',{messages},signal) :
-    service.sendRequest(profileId,service.constructPrompt(messages,profileId),maxTokens ?? directorMaxTokens,{stream:false,signal,extractData:true,includePreset:false,includeInstruct:false});
+  const request=deputyRequest(context,profileId,signal);
   const story=floorTranscript(text);
   // The director supplies cues for numbered rows. The actual words stay local.
   const sourceRows=proseDialogue(story,playerName);

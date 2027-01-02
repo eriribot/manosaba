@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {reject} from './state.mjs';
 import {cueGrammar} from './qwen-cues.mjs';
 import {directorMaxTokens} from '../../../preview/js/manosaba-ai-protocol.js';
+import {reviewMarker} from '../../../preview/js/manosaba-variable-review.js';
 
 const filename=dirs=>join(dirs.root,'.manosaba-director.json');
 const blank={enabled:false,baseUrl:'',model:'',apiKey:''};
@@ -93,7 +94,8 @@ async function complete(config,messages,test,signal) {
   const elapsed=()=>((Date.now()-startedAt)/1000).toFixed(1)+'s';
   const deadline=AbortSignal.any([AbortSignal.timeout(timeout),...(signal?[signal]:[])]);
   const attempted=[];
-  let tokens=test?128:directorMaxTokens;
+  const variables=!test&&messages[0].content.startsWith(reviewMarker);
+  let tokens=test?128:variables?4096:directorMaxTokens;
   if(!test)console.log(`[manosaba-director] 开始编排 model=${config.model} chars=${characters} maxTokens=${tokens}`);
   try {
     for(;;){
@@ -106,7 +108,8 @@ async function complete(config,messages,test,signal) {
       // probable next token so rare actor labels do not displace an event.
       const ledger=messages[0].content.includes('|前|案件|') || messages[0].content.includes('只复核案件事实');
       const body=JSON.stringify({model:config.model,messages,stream:false,max_tokens:tokens,
-        ...(localQwen && {chat_template_kwargs:{enable_thinking:false},temperature:ledger?0:0.15,grammar:cueGrammar(messages)})});
+        ...(localQwen && {chat_template_kwargs:{enable_thinking:false},temperature:ledger||variables?0:0.15,
+          ...(!variables&&{grammar:cueGrammar(messages)})})});
       let reply;
       try {reply=await providerJson(config,'chat/completions',{method:'POST',body},timeout,deadline);}
       catch(error){

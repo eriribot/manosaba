@@ -1,11 +1,14 @@
 // 舞台与酒馆宿主的窗口通信桥接：挂载上下文查询、节点回溯、放风/查证/庭审草稿校验及历史楼层回放。
 import {readPlayerProfile} from './manosaba-save-slots.js';
 import {chosenActivity,recoverBookedOuting} from './manosaba-calendar.js';
+import {bookedAdv} from './manosaba-adv-flow.js';
 import {firstChapterBrief} from './manosaba-first-chapter.js';
 import {investigationView,investigationDraft,investigationPreview,investigationWriterContext} from './manosaba-investigation.js';
 import {previousInvestigationClues} from './investigation/scope.js';
 import {bookData} from './manosaba-trial.js';
-import {restoredDialogueBeat,storedDialogueBeat} from './manosaba-ai-compiler.js';
+import {restoredDialogueBeat,storedDialogueBeat,caseOpeningForSave,compileAiFloor,reachedCaseState} from './manosaba-ai-compiler.js';
+import {reviewEligible,reviewText,verifiedReview} from './manosaba-variable-review.js';
+import {courtStatus} from './manosaba-case-events.js';
 import {hearingActions,testimonyFacts} from './manosaba-deduction-ui.js';
 import {crossExamine} from './manosaba-case-flow.js';
 import {chosenDeduction,chosenTestimony} from './manosaba-deduction.js';
@@ -26,6 +29,35 @@ export async function readFloorReplay(id, nodeIdPattern) {
   return replay;
 }
 
+// A manual check replays an isolated copy, never runs the live session and
+// never touches a bookmark. Give the host only a bounded before/after display.
+export function variablePreview(save,compiled,receipt){
+  if(!save?.aiFloor||!save.aiCaseProgress||!compiled?.lines.length||!reviewEligible(save.aiFloor.baseline))return;
+  const {baseline,text,playerTurn}=save.aiFloor;
+  const name=playerTurn?.name||baseline.greetingPlayerName;
+  if(!reviewText(text,name).length)return;
+  const opening=caseOpeningForSave(save);
+  function summary(floor,play){
+    const reached=reachedCaseState(floor,play.lines.length-1,play);
+    const {chapter,done}=reached.progress;
+    const {day,period,ap}=reached.dossier.globals;
+    return {周目:Number(chapter[4]),章节:Number(chapter.at(-1)),天数:day,时段:period,行动点:ap,
+      案情:done.includes('expired')?'时机已过，结果待核':courtStatus(reached).prevented?'原案已化解':courtStatus(reached).phase};
+  }
+  const before=summary(save,compiled);
+  if(!receipt){
+    // Exclude the player's private draft, cue track and all other lore and
+    // profile fields. The host already has the exact selected message.
+    const {caseChapter,caseMode,calendarVersion,calendarTime,caseDone,casePrevented,reviewSlot}=baseline;
+    return {before,name,opening:{caseChapter,caseMode,calendarVersion,calendarTime,caseDone,casePrevented,reviewSlot}};
+  }
+  const proof=verifiedReview(receipt,save.aiFloor);
+  if(!proof)return;
+  const floor={...save.aiFloor,variableReview:proof};
+  const play=compileAiFloor(floor,save.nodeId,{caseOpening:opening});
+  return {before,after:summary({...save,aiFloor:floor},play)};
+}
+
 export function installTavernBridge(host) {
   const {
     nodeIdPattern, ui, audio, speechDialog, isAiSave,
@@ -35,6 +67,15 @@ export function installTavernBridge(host) {
   } = host;
 
   if(tavernGame && !historyReplay){
+    window.getManosabaVariablePreview=(id,text,receipt)=>{
+      checkChat();
+      const cur=getCurrent();
+      if(!id||cur?.node?.id!==id||!cur.ai||cur.loading||cur.submitting||cur.turningPage||cur.statFxPlaying||
+          cur.currentReplay||cur.aiBeat!==cur.ai.lines.length-1||!cur.finished||cur.floorSave?.eventVersion!==1||
+          typeof text!=='string'||text!==cur.floorSave?.aiFloor?.text)return;
+      const result=variablePreview(cur.floorSave,cur.ai,receipt);
+      if(result)return structuredClone(result);
+    };
     window.getManosabaFloorPerformance=async id=>(await readFloorReplay(id, nodeIdPattern)).guide;
     window.undirectedManosabaNode=()=>{
       const cur=getCurrent(),floor=cur?.floorSave?.aiFloor;
@@ -130,16 +171,18 @@ export function installTavernBridge(host) {
     if(!cur)return;
     const state=visibleBranch(cur);
     if(!state)return;
-    const action=chosenActivity(state,{text});
+    // This is the next submission, even when the current node is a legacy save.
+    const action=chosenActivity(state,{text},1);
+    const advVisit=bookedAdv(state,action);
     const originalCue=action?.bond && !action.continuing ?
       action.actor==='Leia'?'rehearsal':action.id : undefined;
     if(action?.morning){
       const {progress,dossier}=action.morning;
       return {morning:{chapter:progress.chapter,day:dossier.globals.day,room:action.room,wake:action.id==='wake'},
-        ...(originalCue && {originalCue})};
+        ...(originalCue && {originalCue}),...(advVisit && {advVisit})};
     }
     const brief=firstChapterBrief(state,action,text,stageContext(false,cur)?.background);
-    return originalCue?{...brief,originalCue}:brief;
+    return originalCue?{...brief,originalCue}:advVisit?{...brief,advVisit}:brief;
   };
   const mapWaiting=cur=>cur.ai && cur.aiBeat===cur.ai.lines.length-1 && !cur.currentReplay;
   window.getManosabaInvestigationMemo = (node,beat) => {

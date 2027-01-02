@@ -12,7 +12,7 @@ export function profileFacts(id, version, context, previousSource) {
 // Set the day on the actual cut. Diary entries and flashbacks never add another night.
 // The last flag preserves a pre-existing gameplay tick. Newly dated cuts only
 // align the display and must not create extra jealousy or growth events.
-const times = {
+export const times = {
   '0101Adv06_Narrative001':[1,'午后'], '0101Adv07_Narrative004':[1,'傍晚'],
   '0101Adv09_Narrative001':[1,'傍晚',true], '0101Adv10_Sherry001':[2,'清晨',true],
   '0101Adv16_Narrative001':[3,'傍晚'], '0101Adv18_Narrative001':[4,'清晨'],

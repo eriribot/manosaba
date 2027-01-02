@@ -1,10 +1,12 @@
 import {publicPlayer} from './player-state.mjs';
 import {editReplyMessage} from './floor-history.mjs';
 import {playBlock} from './manosaba-ai-protocol.js';
+import {soloSlot} from './manosaba-adv-flow.js';
 import {plain,writableScene,sceneFields,baipoRecord,publishVariables} from './baipo-variables.mjs';
 import {backlogWarning,bookRequest,isBacklogNotice,isStoryMessage} from './identity.mjs';
 import {playerActionText,historicalPlayerText} from './stage-choice.mjs';
 import {syncFreshInvestigation} from './investigation-memory.mjs';
+import {variableDesk} from './variable-assistant.mjs';
 import {dateLabel} from './manosaba-story-time.js';
 import {bondMap} from './manosaba-verdict-map.js';
 import {loungeBrief,supperBrief,overnightBrief} from './manosaba-lounge.js';
@@ -120,6 +122,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   const working = new Map();
   const controllers = new Set();
   const pending = new WeakMap();
+  const reviewNew=new WeakSet(),reviews=new WeakMap();
   let freshReport;
   const idleWait = () => ({ phase: 'idle', startedAt: 0, phaseStartedAt: 0, streamedChars: 0, dualApi: false, floorIndex: null, canCancel: false, nodeId: null });
   let waitInfo = idleWait();
@@ -204,7 +207,24 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
               (prepared?.baseline || receipt.baseline)?.greetingPlayerName;
             const directing=requestingCourt(receipt.baseline || {},receipt.playerTurn?.text);
             const {signal}=job.controller;
-            try { play = await awaitDirection(signal,()=>director.arrange(receipt.profileId,text,directing,signal,playerName)); }
+            const stillHere=()=>activate && cycle===waitCycle && sameRoom(room,currentRoom()) &&
+              selected(floorIndex,room)?.replyKey===receipt.replyKey && getContext().chat[floorIndex]?.mes===text;
+            try {
+              // The two responses cannot write each other's output. A failed
+              // variable check must never discard successfully arranged faces.
+              const evaluate=reviewNew.has(receipt) && director.review && stillHere() &&
+                getContext().chatMetadata?.manosabaVariableReview===true;
+              const [cues,check]=await Promise.allSettled([
+                awaitDirection(signal,()=>director.arrange(receipt.profileId,text,directing,signal,playerName)),
+                evaluate?awaitDirection(signal,()=>director.review(receipt.profileId,text,receipt.baseline,signal,playerName)):null
+              ]);
+              if(stillHere()&&!signal.aborted&&getContext().chatMetadata?.manosabaVariableReview===true){
+                if(check.status==='fulfilled'&&check.value?.receipt)reviews.set(receipt,check.value.receipt);
+                if(check.status==='rejected')notify('warning','副 API 没交回可核对的变量。本楼按舞台规则结算，可在楼层记录里复核。');
+              }
+              if(cues.status==='rejected')throw cues.reason;
+              play=cues.value;
+            }
             catch {
               if (!sameRoom(room,currentRoom())) return;
               if(job.manualCancel && !recovering)receipt.skippedDirector=true;
@@ -226,13 +246,21 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         }
         result = await request('commit',room,{requestId:receipt.requestId,replyKey:receipt.replyKey,
           text,play,baseline:receipt.baseline,playerTurn:receipt.playerTurn,playerProfileId:receipt.playerProfileId,
+          ...(receipt.soloAdvVersion && !receipt.profileId && {soloAdvVersion:receipt.soloAdvVersion}),
+          ...(receipt.writerProgressVersion===1 && {writerProgressVersion:1}),
+          ...(reviews.has(receipt)&&{variableReview:reviews.get(receipt)}),
+          ...(receipt.extendReviewOf&&{extendReviewOf:receipt.extendReviewOf}),
           activate:activate && selectedHere,expectedNodeId:receipt.expected});
       } else result = await request('bind', room, { requestId: receipt.requestId, replyKey: receipt.replyKey });
       if (result.node?.id !== receipt.nodeId || result.replyKey !== receipt.replyKey) throw new Error('节点绑定未确认');
       receipt.confirmed = true;
+      if (result.effectiveHistory !== undefined) receipt.effectiveHistory = result.effectiveHistory;
+      else delete receipt.effectiveHistory;
       delete receipt.prepare;
+      delete receipt.extendReviewOf;
       delete receipt.playerTurn; // SQLite owns the submitted words once the commit is acknowledged.
       pending.delete(receipt);
+      reviews.delete(receipt);
       if (result.advanced && sameRoom(room,currentRoom()))
         notify('info','等待回复时已读到更后面的剧情。这条回复已保留，舞台仍停在新进度。');
       if (result.active && activate && sameRoom(room,currentRoom())) {
@@ -482,7 +510,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         stat_data:shared.stat_data,playerState:shared.playerState,stageMode:shared.stageMode,playthrough:shared.playthrough,
         nodeId:shared.nodeId,caseBeat:shared.caseBeat,courtReadLimit:shared.courtReadLimit,appleCustody:shared.appleCustody,playerIdentity:shared.playerIdentity,
         calendarVersion:shared.calendarVersion,calendarHint:shared.calendarHint,calendarTime:shared.calendarTime,
-        calendarCheckpoint:undefined,handbook:shared.handbook,
+        calendarCheckpoint:undefined,handbook:shared.handbook,caseEffects:shared.caseEffects,reviewSlot:shared.reviewSlot,
+        advVersion:shared.advVersion,advSeen:shared.advSeen,advHandoff:shared.advHandoff,scriptedDay:shared.scriptedDay,
         // The server pins the opening (including the event dialect) for all
         // siblings and edits. Never borrow a later page's relationship state.
         loreState:shared.loreState,relationships:undefined,relationshipMemories:undefined,legacySocial:shared.socialVersion!==1,
@@ -515,6 +544,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       const siblingTurn=sibling && playerActionText(previous?.is_user?previous:precedingUser(getContext().chat,getContext().chat.length-1));
       let requestText=sibling?siblingTurn:playerActionText(previous);
       const appending=sibling && ['continue','append','appendFinal'].includes(type);
+      if(appending && (prior.baseline?.reviewSlot===1 || prior.writerProgressVersion===1))run.extendReviewOf=prior.replyKey;
       if(sibling){
         run.bondDraft=prior.bondDraft!==undefined ? prior.bondDraft : bookingFor(prior.playerTurn?.text)?.[0];
         if(!run.bondDraft && prior.baseline?.originalCue && prior.confirmed && stage?.getManosabaBondDraft){
@@ -532,6 +562,9 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         // from the morning jump and never copy private lines into the receipt.
         delete run.baseline.originalCue;
         delete run.baseline.morning;
+        delete run.baseline.advVisit;
+        if(run.baseline.advVersion===1 && typeof brief?.advVisit==='string' && /^\d{4}$/u.test(brief.advVisit))
+          run.baseline.advVisit=brief.advVisit;
         if(next && /^Act0[12]_Chapter0[2-4]$/u.test(next.chapter) && Number.isSafeInteger(next.day) && next.day>0 &&
            typeof next.room==='string' && /^[\u4e00-\u9fff]{1,12}$/u.test(next.room))
           run.baseline.morning={chapter:next.chapter,day:next.day,room:next.room,wake:next.wake===true};
@@ -542,12 +575,13 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         if(lounge)run.baseline.chapterContext=lounge;
         else if(brief && typeof brief.focus==='string' && /^(?:Adv(?:0[5-9]|1\d|2[0-2]))?$/u.test(brief.focus) &&
           typeof brief.cue==='string')run.baseline.chapterContext={focus:brief.focus,cue:brief.cue.slice(0,240),
+            ...(typeof brief.destination==='string' && /^[\u4e00-\u9fff]{1,12}$/u.test(brief.destination) && {destination:brief.destination}),
             ...(typeof brief.heardIsland==='boolean'?{heardIsland:brief.heardIsland}:{}),
             ...(brief.lastStop===true && /^Adv1[2-5]$/u.test(brief.focus) &&
               ['tour','tourSafe','tourReleased'].includes(brief.variant)?{lastStop:true}:{}),
             ...(['watchStream','alisaFree','entertainment','afterDinner','tour','tourSafe','tourReleased','apart','invitation'].includes(brief.variant) ||
               brief.focus==='Adv08' && brief.variant==='overnight' ||
-              brief.focus==='Adv06' && ['cellFree','waitDinner','toDinner'].includes(brief.variant)?{variant:brief.variant}:{})};
+              brief.focus==='Adv06' && ['cellFree','waitDinner','toDinner','sleepToMorning'].includes(brief.variant)?{variant:brief.variant}:{})};
         else if(view?.stat_data?.manosaba?.chapter_manager?.stage)run.baseline.chapterContext={focus:'',cue:''};
         else delete run.baseline.chapterContext;
       };
@@ -591,6 +625,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         if(selected && typeof selected==='string')run.baseline.deductionContext=selected.slice(0,680);
       }
       const requestView=opening=>{
+        if(run.baseline.advVisit && !appending)opening={...opening,advVisit:run.baseline.advVisit};
         if(opening?.originalCue!==run.baseline.originalCue)opening={...opening,originalCue:run.baseline.originalCue};
         // The lore scan also reads the writer's cast before rendering its
         // prompt. Expose the appointment, not the previous room's speakers.
@@ -624,7 +659,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
           run.blocked=staleJump;
           return;
         }
-        const request=requestView(source);
+        const request=requestView(appending?{...source,appending:true}:source);
         if(run.baseline.investigationMode==='skip'){
           run.blocked='这份本地调查记录可以回放，无需重新生成。';
           return;
@@ -633,6 +668,12 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
           investigationProcess?{...request,investigationProcess}:request;
         run.bondWriter=view?.originalCue ? view : undefined;
         run.ruleInput=sibling?siblingTurn:requestText;
+        // Only a fresh writer request can opt in, before any deputy failure.
+        run.soloAdvVersion=appending ? prior.soloAdvVersion :
+          !run.profileId && soloSlot(run.baseline,run.ruleInput)?2:undefined;
+        run.writerProgressVersion=appending ? prior.writerProgressVersion :
+          (run.baseline?.caseMode==='日常' || run.baseline?.firstChapterStart===true) &&
+          !run.baseline.skipConfirmed && !run.baseline.originalCue && !run.baseline.morning ? 1 : undefined;
         if(!run.bondWriter)director?.setWriter(view,Boolean(run.profileId),run.ruleInput,sibling && !appending);
       };
       let writerSource=writerView;
@@ -640,7 +681,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       const refreshScene=view?.stat_data?.manosaba?.chapter_manager?.stage || view?.caseDone?.includes('outcome');
       if(!sibling)run.refreshChapter=(user,forWriter)=>{
         const sent=playerActionText(user);
-        if((!sent && !run.baseline.originalCue && !run.baseline.investigationContext && !investigationProcess && !investigationBrief) || generation!==run || !sameRoom(room,currentRoom()) || stageWindow()!==stage)return;
+        if((!sent && !run.baseline.originalCue && !run.baseline.advVisit && !run.baseline.investigationContext && !investigationProcess && !investigationBrief) || generation!==run || !sameRoom(room,currentRoom()) || stageWindow()!==stage)return;
         if(sent===requestText)return;
         requestText=sent;
         const priorCue=run.baseline.originalCue;
@@ -661,6 +702,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       run.playerProfileId=sibling?prior.playerProfileId:view?.playerProfileId;
       if (sibling) run.playerTurn=prior.playerTurn;
       const pin = { requestId:run.requestId, ...(sibling ? {parentReplyKey:prior.replyKey} : {}),
+        ...(run.baseline?.reviewSlot===1&&getContext().chatMetadata?.manosabaVariableReview===true&&{reviewVersion:1}),
         ...(forkParentId ? {forkParentId} : {}),
         ...(!sibling && Number.isSafeInteger(view?.caseBeat) ? {caseBeat:view.caseBeat} : {}),
         ...(checkpoint ? {calendarCheckpoint:checkpoint} : {}),
@@ -721,6 +763,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         offerWriter(writerSource);
       }
       run.ai = Boolean(director && Object.hasOwn(result,'headId'));
+      run.reviewSupported=pin.reviewVersion===1&&result.reviewVersion===1;
+      if(pin.reviewVersion===1&&!run.reviewSupported)notify('warning','当前服务尚不支持案件核对，本楼沿用舞台规则。');
       delete run.prepare;
       if (director && !run.ai) notify('warning','请更新魔裁服务端插件以播放 AI 楼层。当前服务仅能绑定已有正篇节点。');
       run.expected = result.headId;
@@ -735,10 +779,13 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     const replyKey=uuid();
     return { ...run.room, requestId:run.requestId, replyKey,nodeId:run.ai?replyKey:run.nodeId,
       ...(run.ai?{ai:true,expected:run.expected,profileId:run.profileId,baseline:run.baseline,...(run.prepare?{prepare:run.prepare}:{})}:{}),
+      ...(run.ai && run.soloAdvVersion && !run.profileId && {soloAdvVersion:run.soloAdvVersion}),
+      ...(run.ai && run.writerProgressVersion===1 && {writerProgressVersion:1}),
       ...(run.ai && run.nodeId ? {parentId:run.nodeId} : {}),
       ...(run.ai && run.bondDraft!==undefined?{bondDraft:run.bondDraft}:{}),
       ...(run.ai && run.playerProfileId?{playerProfileId:run.playerProfileId}:{}),
       ...(run.ai && run.playerTurn?{playerTurn:run.playerTurn}:{}),
+      ...(run.ai && run.extendReviewOf?{extendReviewOf:run.extendReviewOf}:{}),
       ...(run.ai && !run.playerTurn && run.playerName?{playerName:run.playerName}:{}),
       started:stamp(message.gen_started), confirmed:false };
   }
@@ -840,6 +887,9 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
         run.playerTurn={name:run.playerName || user.name || getContext().name1 || '玩家',text};
       }
       entry = { index, selected: swipe, receipt: receiptFor(run, message) };
+      if(run.reviewSupported&&!['continue','append','appendFinal'].includes(run.type)&&run.baseline?.reviewSlot===1&&
+          !run.baseline.originalCue&&!run.baseline.skipConfirmed&&!run.baseline.morning)
+        reviewNew.add(entry.receipt);
       run.messages.set(message, entry);
     }
     if (run.ended) generation = null;
@@ -995,7 +1045,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     if(!room || !old?.ai || !old.confirmed || old.nodeId!==change.performanceNode ||
        host.chat[index]!==message || !isCurrent() || ledgerEdits.has(message))return false;
     const receipt=receiptFor({room,requestId:uuid(),ai:true,expected:old.nodeId,
-      profileId:old.profileId,baseline:old.baseline,playerTurn:old.playerTurn,bondDraft:old.bondDraft,
+      profileId:old.profileId,baseline:old.baseline,playerTurn:old.playerTurn,bondDraft:old.bondDraft,soloAdvVersion:old.soloAdvVersion,
       playerName:old.playerName,playerProfileId:old.playerProfileId,prepare:{parentReplyKey:old.replyKey}},message);
     ledgerEdits.set(message,receipt);
     try{
@@ -1090,6 +1140,8 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
     render();
   }
 
+  const variables=variableDesk({getContext,currentRoom,stageWindow,selected,sameRoom,director,request,uuid,show,
+    syncVisible,remember,render,idle:()=>!generation&&!restoring&&!working.size&&['idle','settling'].includes(waitInfo.phase)});
   const { eventTypes: e, eventSource: events } = getContext();
   // A local /hide or /unhide can finish without an end event. New ST hosts
   // expose the point after commands and before the outgoing turn is added.
@@ -1136,6 +1188,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
       if(isBacklogNotice(existing))warnings.add(existing);
       freshReport=undefined;
       for (const controller of controllers) controller.abort();
+      variables.cancel();
       activeArrange = null;
       waitCycle++;
       director?.clearWriter?.();
@@ -1154,6 +1207,7 @@ export function installReplyNodes({ getContext, currentRoom, stageWindow, render
   if (isBacklogNotice(existing)) warnings.add(existing);
   return {
     checkBacklog,
+    variables,
     selected,
     editReply,
     prepareSkip,

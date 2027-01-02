@@ -190,7 +190,7 @@ export function testimonyView(state){
 
 // The adapter above supplies only the current case's public inventory. Each
 // proof route has an unordered pair, optional revisions, and a short hearing.
-function resolve(state,proposal){
+function resolve(state,proposal,legacyEnding=false){
   const view=deductionView(state);
   if(!view)return;
   const {person,materials}=proposal || {};
@@ -206,7 +206,8 @@ function resolve(state,proposal){
   const retrieve=apple==='upstairs';
   const hearing=retrieve?inspectApples:apple==='table'?inspectTable:route.lines;
   const lines=[...hearing,...spec.ending];
-  if(chapter==='Act01_Chapter01' && state.progress.story?.phase==='case' && view.people.some(p=>p.id==='Nanoka')){
+  // Preserve only the old two-line insert for recordings which counted it.
+  if(legacyEnding && chapter==='Act01_Chapter01' && state.progress.story?.phase==='case' && view.people.some(p=>p.id==='Nanoka')){
     lines.push(['','典狱长刚振翅，一声枪响。它从半空跌落在地。',null,'Sfx_38'],
       ['Nanoka','幕后黑手就在我们之中。']);
   }
@@ -232,10 +233,10 @@ export function deductionDraft(state,proposal){
   return '【导演指令：结案/'+proof.chapter+'/'+proposal.person+'/'+proposal.materials.join('+')+' '+action+'】';
 }
 
-export function chosenDeduction(state,turn){
+export function chosenDeduction(state,turn,legacyEnding=false){
   const match=/^【导演指令：结案\/(Act0[12]_Chapter0[1-6])\/([A-Za-z]+)\/(\d+-\d+)\+(\d+-\d+) (提交结案主张|申请调取核验后裁决)】$/u.exec(turn?.text);
   if(!match || match[0]!==turn.text || match[1]!==state?.progress?.chapter)return;
-  const proof=resolve(state,{person:match[2],materials:[match[3],match[4]]});
+  const proof=resolve(state,{person:match[2],materials:[match[3],match[4]]},legacyEnding);
   if(!proof || proof.retrieve!==(match[5]==='申请调取核验后裁决'))return;
   return {beats:proof.lines.map(([id,text,key,sfx])=>({speaker:actorNames.get(id) || '',text,events:key?[key]:[],...(sfx && {sfx})}))};
 }

@@ -75,8 +75,14 @@ const facts=lines=>lines.filter(l=>visible(l)&&!l.speaker).flatMap(l=>l.text.spl
 export function reachesSleep(lines,name){
   // A plan or a progress tag alone is insufficient. Use the last completed
   // act of sleeping, not a nap or an example earlier in a long dinner reply.
-  const tail=lines.filter(visible).slice(-5);
-  for(const raw of facts(tail).reverse()){
+  const tail=lines.filter(visible).slice(-8);
+  const items=facts(tail);
+  const dawnLines=tail.filter(l=>!l.speaker).flatMap(l=>l.text.replace(/『[^』]{1,10}』/gu,'').split(/[。！!\n]|(?<=[？?])/u))
+    .map(s=>s.trim()).filter(s=>s&&!excluded.test(s));
+  const dawn=dawnLines.some(s=>/(?:次日|第二天|翌日)清晨/u.test(s)) &&
+    dawnLines.some(s=>/睁开眼|醒来|铃声|门锁/u.test(s));
+  if(dawn)return true;
+  for(const raw of items.slice(-5).reverse()){
     const s=name?raw.replaceAll(name,'男主'):raw;
     if(/(?:男主|他|你|主角).{0,24}(?:惊醒|醒来|睡不着|又睁开|起身开门|睡意全无|毫无睡意|迟迟未睡)/u.test(s))return false;
     const ended=/(?:入睡|睡去|睡了?过去|睡下|睡着|进入了?梦乡|沉入.{0,4}(?:梦乡|睡梦)|熟睡|酣睡)/u.exec(s);

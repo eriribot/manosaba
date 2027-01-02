@@ -11,9 +11,10 @@ import {contextualFaceRows,recoverBondFace} from './manosaba-floor-faces.js';
 import {testimonyRows} from './manosaba-floor-testimony.js';
 import {caseCandidatesForBeat,caseEventStage,courtStatus,openingCaseProgress,reachCaseEvent} from './manosaba-case-events.js';
 import {hasStoryTime} from './manosaba-story-time.js';
-import {chosenActivity,finishActivity,finishAnchor,finishBondMemory,availableBond,freeTimeView,jumpToSecond,jumpToIncident,relationshipStep,narrativeStep,skipTimeStep,startCalendar,enterTime} from './manosaba-calendar.js';
+import {chosenActivity,finishActivity,finishAnchor,finishBondMemory,availableBond,freeTimeView,jumpToSecond,jumpToIncident,relationshipStep,narrativeStep,skipTimeStep,startCalendar,enterTime,settleCaseReview} from './manosaba-calendar.js';
+import {verifiedReview} from './manosaba-variable-review.js';
 import {reachesSleep,tourPage,tourStep,tourTitles,permitsDailyPage,paintingReceipt} from './manosaba-scripted-days.js';
-import {firstChapter,sceneWait,atNoahDoor,observedCare,careAnswer,heardCare,acceptedOuting,contactAt,readCellRules,settleCellRulesReport,reachedEveningAnchor,
+import {firstChapter,nextAnchor,nextSlot,sceneWait,atNoahDoor,observedCare,careAnswer,heardCare,acceptedOuting,contactAt,readCellRules,settleCellRulesReport,reachedEveningAnchor,
   watchesStream,watchedStream,streamPerformance,firstMorning,nightRest,corridorStep,eveningPage} from './manosaba-first-chapter.js';
 import {caseEvents} from './manosaba-case-event-data.js';
 import {appleCustody,chosenDeduction,chosenTestimony} from './manosaba-deduction.js';
@@ -26,8 +27,10 @@ import {caseBackdrop,executionCue,entersKiln} from './manosaba-case-cues.js';
 import {executionPartner,executionExchange} from './manosaba-trial-partner.js';
 import {executionScenes,executionRows,verdictMemories,familyShots,leiaChildhood,kilnScene,sourceActor} from './manosaba-execution.js';
 import {bondScenes} from './manosaba-bond-scenes.js';
-import {verdictTracks,bondTracks,sherryPromise} from './manosaba-verdict-data.js';
+import {verdictTracks,verdictCodas,bondTracks,sherryPromise} from './manosaba-verdict-data.js';
 import {verdictMap,bondMap} from './manosaba-verdict-map.js';
+import {advExits} from './manosaba-adv-index.js';
+import {adjudicateFloorTime,advWindow,bookedAdv,classifyWriterProgress,clockExceeds,destinationShot,effectiveReviewTarget,handoffChapter,reachedAdv,resolveAdvTransition,soloBoundary,soloSlot,stepWorldTimeline,timelineCeiling,continuesScene,trackPhaseIndex} from './manosaba-adv-flow.js';
 import {isPreventedCase} from './manosaba-prison-model.js';
 
 import {arrivalRoom,entranceRoom,visitShot,scenes,sceneAliases,music,musicAliases,ambient,sfx,sfxAliases,cg,tricks,expressions} from './manosaba-ai-vocabulary.js';
@@ -123,7 +126,7 @@ function bondPresentation(track){
 }
 const bondStills=new Set(Object.values(bondMap).flatMap(track=>track.segments.flatMap(segment=>segment.stills)));
 const verdictStills=new Set(Object.values(verdictMap).flatMap(track=>
-  [track.phone,...track.segments.flatMap(segment=>segment.stills)]).filter(Boolean));
+  [track.phone,...track.segments.flatMap(segment=>segment.stills),...(track.coda?.stills||[])]).filter(Boolean));
 const clipNumber=clip=>/^Sfx_(?:Scenario_)?(\d+)$/iu.exec(clip)?.[1].replace(/^0+/u,'');
 // The same deputy can request an event and its low-level sound in either
 // order. Only its accepted event should play that clip for this printed beat.
@@ -578,6 +581,10 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   let establishedRoom;
   let caseState=caseOpening;
   let activity=chosenActivity(caseOpening,floor.playerTurn);
+  const visitId=floor.baseline?.advVersion===1 && floor.baseline.advVisit && bookedAdv(caseOpening,activity);
+  const booked=visitId && visitId===floor.baseline.advVisit;
+  const sceneWindow=caseOpening && floor.baseline?.advVersion===1 && !floor.baseline.advVisit
+    ? advWindow(floor.baseline,floor.playerTurn?.text) : undefined;
   // Keep old receipts reproducible. Copying a retired draft into a new turn
   // must not substitute a one-line answer for a scheduled recollection.
   const bondRules=floor.baseline?.bondVersion===1;
@@ -585,8 +592,61 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   if(bondRules && scheduledBond && activity.id.startsWith('confide.'))
     activity={...activity,awarded:true};
   const story=firstChapter(caseOpening?.progress);
-  const reportInfo=story && progressReport(main);
-  const returning=story?.phase==='Adv05' && story.loungePart>=3 && !reportInfo.invalid;
+  const reviewed=floor.variableReview&&caseOpening?.timed&&!activity?.morning&&!activity?.bond&&
+    activity?.id!=='skip'&&!caseOpening.legacyJump&&verifiedReview(floor.variableReview,floor);
+  const review=reviewed && reviewed.chapter===caseOpening.progress.chapter &&
+    reviewed.day===caseOpening.dossier.globals.day && reviewed.period===caseOpening.dossier.globals.period &&
+    freeTimeView(caseOpening.dossier,caseOpening.progress).available ? reviewed : null;
+  const writerProgress=caseOpening?.writerProgressVersion===1;
+  const slot=(caseOpening?.soloAdvVersion || writerProgress) && caseOpening.timed && !caseOpening.legacyJump &&
+    (writerProgress ? true : !floor.variableReview && body && source===main && floor.play===main) &&
+    floor.baseline?.caseChapter===caseOpening.progress.chapter &&
+    floor.baseline.calendarTime?.day===caseOpening.dossier.globals.day &&
+    floor.baseline.calendarTime.period===caseOpening.dossier.globals.period &&
+    freeTimeView(caseOpening.dossier,caseOpening.progress).available &&
+    soloSlot({...floor.baseline,caseDone:caseOpening.progress.done,caseDivergent:caseOpening.progress.divergent,
+      casePrevented:isPreventedCase(caseOpening.dossier,caseOpening.progress.chapter)},floor.playerTurn?.text);
+  // The old free-day shortcut reads “继续” (and short idle inputs like “等到明早”)
+  // as resting until the next slot. Under writerProgressVersion===1, hand all
+  // free-slot idle turns to the writer's progress & world timeline stepper.
+  if(slot && activity?.idle && (writerProgress || continuesScene(floor.playerTurn.text)))activity=undefined;
+  const solo=!activity && slot;
+  const progressEnd=caseOpening?.writerProgressEnd || (solo ? caseOpening.soloAdvEnd : 0);
+  const receiptText=progressEnd ? main.slice(0,progressEnd) : main;
+  const reportInfo=(story || solo || writerProgress || booked) && progressReport(
+    receiptText,
+    writerProgress && caseOpening?.dossier?.globals
+      ? {multiSlot:true,current:{day:caseOpening.dossier.globals.day,period:caseOpening.dossier.globals.period}}
+      : caseOpening?.soloAdvVersion===2 && solo?.transition,
+    handoffChapter(sceneWindow) || (activity?.morning || caseOpening)?.progress?.chapter
+  );
+  // Pre-render timeline ceiling check (single source of truth with director-writer):
+  // if the writer's reported targetClock exceeds the hard ceiling, suppress
+  // overshot future prose and future rewards before rendering or settling.
+  const freeAvailable=Boolean(caseOpening && freeTimeView(caseOpening.dossier,caseOpening.progress).available);
+  const floorCeiling=writerProgress && caseOpening && !activity && !caseOpening.legacyJump
+    ? timelineCeiling({
+        caseChapter:caseOpening.progress.chapter,caseMode:'日常',casePhase:'日常',
+        calendarTime:caseOpening.dossier.globals,progress:caseOpening.progress,
+        caseDone:caseOpening.progress.done,
+        casePrevented:isPreventedCase(caseOpening.dossier,caseOpening.progress.chapter) || Boolean(caseOpening.dossier.globals.expired_cases?.[caseOpening.progress.chapter]),
+        storyPhase:story?.phase,loungePart:story?.loungePart,scriptedDay:Boolean(story),
+      })
+    : null;
+  const targetOvershoot=Boolean(writerProgress && floorCeiling && !reportInfo?.invalid && reportInfo?.targetClock &&
+    (freeAvailable || (story && story.phase!=='free')) && clockExceeds(reportInfo.targetClock,floorCeiling));
+  // Single authoritative progress decision on scripted daily tracks when writerProgressVersion===1:
+  // 'stay' and 'forward' both own settlement; legacy prose regexes run ONLY when kind==='none'.
+  const writerDecision=writerProgress && !targetOvershoot && story && story.phase!=='free' && !activity
+    ? classifyWriterProgress(
+        caseOpening,
+        !reportInfo?.invalid ? reportInfo?.progress : undefined,
+        !reportInfo?.invalid ? reportInfo?.targetClock : undefined
+      )
+    : {kind:'none'};
+  const writerAuthoritative=writerDecision.kind!=='none';
+  const returning=story?.phase==='Adv05' && story.loungePart>=3 && !reportInfo.invalid &&
+    (!writerAuthoritative || (writerDecision.kind==='forward' && writerDecision.targetIndex>=trackPhaseIndex(caseOpening?.progress?.chapter,'Adv06')));
   const byStop=caseOpening?.investigationRevision===1;
   const scoped=caseOpening?.investigationRevision===3;
   const byAction=scoped || caseOpening?.investigationRevision===2;
@@ -594,7 +654,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     waiting:floor.baseline?.mapWaiting===true,scene:floor.baseline?.scene});
   const sweep=investigation?.sites && investigation;
   const photo=byStop || byAction ? undefined : requestedScenePhoto(caseOpening,floor.playerTurn);
-  const deduction=caseOpening && chosenDeduction(caseOpening,floor.playerTurn);
+  const deduction=caseOpening && chosenDeduction(caseOpening,floor.playerTurn,floor.baseline?.advVersion!==1);
   const statementTurn=typeof floor.playerTurn?.text==='string' && floor.playerTurn.text.startsWith('【导演指令：陈述/');
   const testimony=statementTurn && caseOpening && chosenTestimony(caseOpening,floor.playerTurn);
   const hearing=caseOpening?.progress;
@@ -604,8 +664,14 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
   const nominee=handset && (hearing.chapter==='Act01_Chapter04'?'Ema':caseEvents[hearing.chapter].culprits[0]);
   const native=caseOpening?.memoryVersion===2;
   const withMemories=native || caseOpening?.memoryVersion===1;
-  const original=native && handset && (hearing.chapter==='Act01_Chapter01'?verdictTracks.Leia:
-    hearing.chapter==='Act01_Chapter02'?verdictTracks.AnAn:undefined);
+  const cut=native && handset && Object.keys(verdictTracks).find(id=>verdictMap[id].chapter===hearing.chapter);
+  const exit=native && handset && floor.baseline?.advVersion===1 && advExits[hearing.chapter];
+  const dismissal=exit?.room || '会客厅';
+  // Existing recordings retain their own last page and all child beat IDs.
+  const coda=cut && exit && verdictCodas[cut];
+  const canPlayCoda=coda && coda.every(({actor})=>!actor || !caseOpening.dossier.prisoners[actor] ||
+    PrisonModel.fateOf(caseOpening.dossier.prisoners[actor])==='alive');
+  const original=cut && (canPlayCoda?verdictTracks[cut].concat(coda):verdictTracks[cut]);
   const expanded=native && bondRules;
   const insert=expanded && handset && verdictMemories[hearing.chapter];
   let voteAnnounced=false,confirmed=false;
@@ -750,10 +816,10 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       playStills(executionRows(hearing.chapter,caseOpening.memoryVersion,deduction),{settle:Boolean(phone && !deduction),cut:insert});
       sound('music','无');
     }
-    if(withMemories && /^Act01_Chapter0[12]$/.test(hearing.chapter) && caseState.progress.done.includes('outcome')){
+    if(withMemories && (exit || /^Act01_Chapter0[12]$/.test(hearing.chapter)) && caseState.progress.done.includes('outcome')){
       stage.modeTo('日常');
-      stage.room('会客厅');
-      establishedRoom='会客厅';
+      stage.room(dismissal);
+      establishedRoom=dismissal;
     }else if(previousMusic!=='无')sound('music',previousMusic);
   }
   let locationBeat,scriptedStep,conclusionBeat;
@@ -978,6 +1044,8 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       }
       else if(!body || !explicitSceneOnBeat && stage.mode==='日常'){
         let place=(!body && entranceRoom(text)) || arrivalRoom(text);
+        if(!place && baseline?.advVersion===1 && !options.心声 && !options.画外 &&
+           destinationShot(baseline.chapterContext?.destination,text))place=sceneName(baseline.chapterContext.destination);
         if(!place && photo && !options.心声 && !options.画外 && atNoahDoorstep(text))place='地下过道';
         if(currentProtocol && caseState.progress.story?.phase==='Adv06' && !activity && stage.mode==='日常' && !explicitSceneOnBeat){
           if(!options.心声 && !options.画外 && atPlayerCell(text,playerName))place='牢房';
@@ -1034,17 +1102,26 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
           jump=false;
         }
         if(!jump && (activity?.id==='skip' || caseOpening.legacyJump))recordState(skipTimeStep(caseState,current));
-        if(activity?.id!=='skip' && !caseOpening.legacyJump)recordState(relationshipStep(caseState,current,activity));
+        if(activity?.id!=='skip' && !caseOpening.legacyJump)recordState(relationshipStep(caseState,current,review?undefined:activity));
         if(story && !player && !name && atNoahDoor(activity))recordState(observedCare(caseState,activity,[...lines,current]));
         if(story?.dailyVersion===1 && !activity && stage.mode==='日常'){
-          const next=eveningPage(caseState,current,playerName);
-          if(next)recordState(enterTime(caseState,next));
+          const chapterId=caseState.progress.chapter;
+          const allowStepTo=nextPhase=>!writerAuthoritative ||
+            (writerDecision.kind==='forward' && writerDecision.targetIndex>=trackPhaseIndex(chapterId,nextPhase));
+          if(!writerAuthoritative || writerDecision.kind==='forward'){
+            const next=eveningPage(caseState,current,playerName);
+            if(next && allowStepTo(next.progress?.story?.phase))recordState(enterTime(caseState,next));
+          }
           if(caseState.progress.story?.phase==='Adv09')recordState(corridorStep(caseState,current,floor.playerTurn?.text,playerName));
           if(caseState.progress.story?.phase==='Adv10')recordState(paintingReceipt(caseState,floor.playerTurn?.text,lines,current,playerName));
-          recordState(tourPage(caseState,floor.playerTurn?.text,lines,current,playerName));
+          if(!writerAuthoritative || writerDecision.kind==='forward')
+            recordState(tourPage(caseState,floor.playerTurn?.text,lines,current,playerName));
         }
         if(caseState.progress.story?.phase==='Adv06' && !options.画外)recordState(readCellRules(caseState,current,playerName));
-        if(story && !activity && stage.mode==='日常' && reachedEveningAnchor(caseState,current,playerName)){
+        if(story && !activity && stage.mode==='日常' &&
+            (!writerAuthoritative || (writerDecision.kind==='forward' &&
+              writerDecision.targetIndex>trackPhaseIndex(caseState.progress.chapter,caseState.progress.story?.phase))) &&
+            reachedEveningAnchor(caseState,current,playerName,baseline?.advVersion===1)){
           recordState(finishAnchor(caseState,[]));
           eveningAnchor=lines.length;
         }
@@ -1345,10 +1422,10 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       dialogue(row.speaker,row.text);
     }
     conclusionBeat=undefined;
-    if(caseState.progress.done.includes('outcome') && establishedRoom!=='会客厅'){
+    if(caseState.progress.done.includes('outcome') && establishedRoom!==dismissal){
       stage.modeTo('日常');
-      stage.room('会客厅');
-      establishedRoom='会客厅';
+      stage.room(dismissal);
+      establishedRoom=dismissal;
     }
     if(caseState.progress.done.includes('outcome'))plan.rows=dismissalRows(plan.rows,caseState.dossier);
   }
@@ -1434,6 +1511,26 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       rebuttal && (beat.autoDebate || baseline?.hearingRevision===1));
   }
   const mainStart=lines.length;
+  // Single unified pre-render adjudication: combines writer's targetClock,
+  // program's hard ceiling, and deputy variable review BEFORE rendering prose
+  // or settling rewards, so stage, stats, saves and next-floor history agree.
+  const preReviewVisible=review && freeAvailable && !activity && !sweep && !statementTurn && !stage.reenact
+    ? plan.rows.filter(r=>r.kind==='speech' && !r.player && !r.thought && !r.options?.画外)
+        .map(r=>r.text.replace(/\s+/gu,'')).join('')
+    : '';
+  const preReviewApplied=Boolean(preReviewVisible && review.quotes.every(q=>preReviewVisible.includes(q.replace(/\s+/gu,''))));
+  const adjudication=writerProgress && caseOpening && !activity && !sweep && !statementTurn && !investigation && !deduction && !caseOpening.legacyJump
+    ? adjudicateFloorTime({
+        curClock:caseOpening.dossier.globals,
+        writerClock:!reportInfo?.invalid ? reportInfo?.targetClock : null,
+        ceiling:floorCeiling,
+        review,reviewApplied:preReviewApplied,
+        freeAvailable,storyPhase:story?.phase,
+      })
+    : {suppressFuture:false,allowedClock:null,reason:'none'};
+  const clampOvershoot=Boolean(adjudication.suppressFuture && !sweep && !statementTurn && !investigation && !deduction);
+  if(clampOvershoot)changes.length=0;
+  if(!clampOvershoot){
   showCuts?.((plan.rows[firstSpeech]?.ordinal ?? 1)-1);
   for(const beat of contextualFaceRows(plan.rows,stage)){
     if(original && confirmed && !deduction)break;
@@ -1559,7 +1656,8 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       continue;
     }
   }
-  if(allowChoices)for(const label of floorChoices(main))addChoice(label);
+  if(allowChoices)for(const label of floorChoices(main,{includeAction:choices.length===0}))addChoice(label);
+  }
   const mainEnd=lines.length;
   // The last real line stays at its original index, including in old saves.
   // Only the new local beat after a successful choice earns the receipt.
@@ -1568,26 +1666,205 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     dialogue(caseState.progress.chapter.startsWith('Act02_')?'二阶堂希罗':'樱羽艾玛',pendingQuestion.response);
     scriptedStep=undefined;
   }
-  if(!original || !confirmed || deduction)showCuts?.(Infinity);
-  if(lines.length===playerBeats)for(const beat of plan.fallback)speech(beat);
-  const waitingForPlayer=()=>choices.length>0 || /[?？][”」』]*$/u.test(lines.at(-1)?.text.trim());
+  if(!clampOvershoot && (!original || !confirmed || deduction))showCuts?.(Infinity);
+  if(!clampOvershoot && lines.length===playerBeats)for(const beat of plan.fallback)speech(beat);
+  const asking=/[?？][”」』]*$/u.test(lines.at(-1)?.text.trim());
+  const waitingForPlayer=()=>choices.length>0 || asking;
   const performed=lines.slice(playerBeats).some(l=>!l.player && !l.procedure && l.text.trim());
-  if(lines.length===playerBeats && !pages.length && sweep?.mode!=='skip')
+  if(!clampOvershoot && lines.length===playerBeats && !pages.length && sweep?.mode!=='skip')
     dialogue('',sweep?'未收到可核对的简报，手册保持原状。可从地图重新选择。':'本楼没有可播放的对白。');
   if(voteAnnounced)requestConfirmation();
   if(lines.at(-1)?.execution){
     choices.length=0;
-    if(withMemories && stage.mode==='日常' && establishedRoom==='会客厅' &&
+    if(!exit && withMemories && stage.mode==='日常' && establishedRoom==='会客厅' &&
         caseState.progress.done.includes('outcome') && /^Act01_Chapter0[12]$/.test(hearing.chapter))
       passage(null,'','回到会客厅，有人把椅子一把一把推回桌下。没有人说话。');
   }
   if(showPresentedClue()){emit('HidePrinter');emit('Wait',{WaitMode:1.2});emit('DestroySpawnedExtended',{Path:'Clue'});}
-  if(caseState && !sweep && !statementTurn && lines.length>playerBeats){
-    settlePersonal(null,lines.length-1,true);
+  // A booked visit belongs to the performed slot. finishActivity may move
+  // the clock to another period on this very page. Recheck the reservation
+  // against the opening, then record the scene before that single AP debit.
+  if(booked && performed && !clampOvershoot && !reportInfo?.invalid && mainEnd>mainStart &&
+     caseState && !caseState.progress.divergent && !stage.reenact){
+    const visit=advWindow({...baseline,caseChapter:caseState.progress.chapter,caseMode:'日常',casePhase:'日常',
+      calendarTime:caseState.dossier.globals,progress:caseState.progress,advSeen:caseState.progress.advSeen});
+    if(visit?.id===visitId)recordState(reachedAdv(caseState,visit,lines.slice(mainStart,mainEnd),
+      reportInfo?.progress,true,baseline),lines.length-1);
+  }
+  if(caseState && !sweep && !statementTurn && (lines.length>playerBeats || clampOvershoot)){
     const previous=caseState;
+    const startDay=previous.dossier.globals.day,startPhase=story?.phase;
+    // Unified daily passage emitter shared by writer-driven transitions,
+    // overshoot clamping, and legacy fallbacks.
+    // Under writerProgressVersion===1: prefer the writer's structured beat
+    // attribute (<progress at="N"> / beat="N"); fall back only to an
+    // unambiguous dawn-opening narrator beat (never prospective/memory lines).
+    // Legacy saves (!writerProgress) keep their exact original replay behavior.
+    const findDawnBeat=()=>{
+      if(!writerProgress)return -1;
+      if(Number.isInteger(reportInfo?.transitionBeat) && reportInfo.transitionBeat>=1 && lines.length>mainStart){
+        return Math.min(lines.length-1,mainStart+reportInfo.transitionBeat-1);
+      }
+      for(let i=mainStart;i<lines.length;i++){
+        const l=lines[i];
+        if(l.player || l.thought || l.offstage || l.memory || l.reenact || l.procedure || l.speaker)continue;
+        const t=l.text.trim();
+        if(/^(?:次日|第二天|翌日)(?:的)?清晨/u.test(t) &&
+           !/闹钟|定在|约定|打算|计划|想起|回忆|梦见|如果|要是|假如|[？?「『“"]/u.test(t))return i;
+        if(t.includes('牢门的锁舌弹开了'))return i;
+      }
+      return -1;
+    };
+    const commitDailyMorning=(morning)=>{
+      const dawnBeat=findDawnBeat();
+      if(dawnBeat>=0){
+        const beforeDawn=stateTimeline.findLast(entry=>entry.beat<dawnBeat)?.state || caseOpening;
+        const dawnState=enterTime(beforeDawn,morning);
+        for(const entry of stateTimeline){
+          if(entry.beat>=dawnBeat)entry.state=enterTime(entry.state,morning);
+        }
+        const atIndex=stateTimeline.findIndex(entry=>entry.beat>=dawnBeat);
+        if(atIndex<0)stateTimeline.push({beat:dawnBeat,state:dawnState});
+        else if(stateTimeline[atIndex].beat>dawnBeat)stateTimeline.splice(atIndex,0,{beat:dawnBeat,state:dawnState});
+        caseState=enterTime(caseState,morning);
+        return;
+      }
+      if(caseState.progress.story?.phase==='Adv09'){
+        const midnight={...caseState.progress,story:{...caseState.progress.story,sleeping:true}};
+        recordState(enterTime(caseState,{day:1,period:'深夜',progress:midnight}),lines.length-1);
+      }
+      if(morning.progress.story.contact==='Ema')passage('牢房','樱羽艾玛','早上好。雪莉约我吃过早饭去转转，你要来吗？');
+      else passage('牢房','','第二天清晨，牢门的锁舌弹开了。');
+      choices.length=0;
+      recordState(enterTime(caseState,morning),lines.length-1);
+    };
+    const emitDailyPassages=(beforePhase)=>{
+      const now=firstChapter(caseState.progress);
+      if(!now)return false;
+      let emitted=false;
+      if(now.phase==='Adv16' && beforePhase!=='Adv16'){passage('食堂','','第三天晚餐的铃声响了。食堂里又摆上了餐盘。');emitted=true;}
+      if(now.phase==='Adv19' && beforePhase!=='Adv19'){passage('牢房','','晚餐前，过道里传来两个人的脚步声。');emitted=true;}
+      if(now.phase==='Adv20' && beforePhase!=='Adv20'){passage('食堂','','晚饭刚结束，奈叶香在门外叫住了大家。');emitted=true;}
+      if(now.phase==='Adv22' && beforePhase!=='Adv22'){
+        // Adv21 is private. A stream notification is public, its contents are not.
+        passage(null,'','晚上九点，手机亮起了三人联动直播的通知。');
+        showLiveStream();
+        passage(null,'','十点的就寝铃响了，过道里一扇扇门落了锁。');
+        recordState(finishAnchor(caseState,[]));
+        emitted=true;
+      }
+      if(emitted)choices.length=0;
+      return emitted;
+    };
+    if(clampOvershoot){
+      // Writer's future progression was rejected by deputy review (stay/slot/morning)
+      // or exceeded the hard timeline ceiling: future prose & rewards are already
+      // suppressed; execute ONLY the adjudicated time step and stop passage.
+      if(adjudication.reason==='review-veto'){
+        passage(null,'','本楼时间复核未通过跨时段推进，舞台保持在当前时段。');
+        warnings.push('副 API 复核未通过本楼跨时段推进，已跳过未成立的未来正文与结算。');
+      }else if(freeAvailable){
+        const stepped=adjudication.allowedClock
+          ? stepWorldTimeline(caseState,adjudication.allowedClock,{nextSlot,enterTime,nodeId,readDossier,PrisonModel,jumpToSecond})
+          : null;
+        if(stepped){
+          if(previous.dossier.globals.day===4 && stepped.dossier.globals.day>=5 && isPreventedCase(stepped.dossier,'Act01_Chapter01'))
+            passage('食堂','莲见蕾雅','诺亚君，这边！我帮你留了位置。');
+          recordState(stepped,lines.length);
+          const emitted=emitDailyPassages(startPhase);
+          if(!emitted){
+            const g=stepped.dossier.globals;
+            passage(null,'',adjudication.reason==='review-clamp'
+              ? '本楼时间复核仅确认推进至第'+g.day+'天'+g.period+'，舞台停靠在此刻。'
+              : floorCeiling?.stopPhase==='incident'
+                ? '时间推进至第'+g.day+'天'+g.period+'，已抵达本案临界时段。可留在现场推进案情，或从地图确认进入案件。'
+                : '时间已推进至本轮上限（'+floorCeiling.label+'），主线在此停靠。');
+          }
+        }else{
+          passage(null,'','当前已处于'+floorCeiling.label+'临界时段，无法直接跨过。请留在当下处理，或从地图确认后续推进。');
+        }
+        warnings.push(adjudication.reason==='review-clamp'
+          ? '副 API 复核限制了本楼时间跨度，已跳过超出范围的正文与结算。'
+          : '本楼时间进度超出可达上限（'+floorCeiling.label+'），已截停并跳过越界正文与结算。');
+      }else if(story && story.phase!=='free'){
+        if(floorCeiling?.stopPhase==='Adv10'){
+          const advJump=resolveAdvTransition(caseState,{adv:'Adv10',kind:'日常'},{lines:[],nextAnchor,firstMorning,enterTime});
+          if(advJump)commitDailyMorning(advJump);
+        }else{
+          passage(null,'','当前处于关键节点（'+floorCeiling.label+'），无法直接跨过。请按眼下局势继续推进。');
+        }
+        warnings.push('本楼时间进度超出可达上限（'+floorCeiling.label+'），已截停并跳过越界正文与结算。');
+      }
+      choices.length=0;
+    }else{
+    settlePersonal(null,lines.length-1,true);
     const trust=changes.find(e=>e?.action==='trust' && e.id===activity?.actor)?.options;
     const waiting=waitingForPlayer();
-    if(eveningAnchor>=0){
+    // Only the end of the writer's displayed text owns the decision. A clock
+    // suggestion can spend one free slot, never replace a native activity or
+    // jump over a compulsory scene. Parallel prose and the player's draft are
+    // not independent sources of facts.
+    let advanceReviewedSlot=false,reviewApplied=false;
+    if(review&&performed&&!stage.reenact&&mainEnd>mainStart&&
+       freeTimeView(caseState.dossier,caseState.progress).available){
+      const visible=lines.slice(mainStart,mainEnd).filter(l=>!l.player&&!l.thought&&!l.offstage&&!l.procedure&&!l.memory&&!l.reenact)
+        .map(l=>l.text.replace(/\s+/gu,'')).join('');
+      if(review.quotes.every(q=>visible.includes(q.replace(/\s+/gu,'')))){
+        reviewApplied=true;
+        recordState(settleCaseReview(caseState,review),mainEnd-1);
+        // Resting on the critical night would itself start discovery. A
+        // clock-only suggestion may not decide whether anyone died.
+        const critical=review.chapter==='Act01_Chapter01'&&review.day===4&&review.period==='傍晚'&&
+          !caseState.progress.done.some(k=>k==='rescue'||k==='expired')&&!isPreventedCase(caseState.dossier,review.chapter);
+        // A new question can hold the clock in legacy saves without undoing a rescue.
+        // Under writerProgressVersion===1, pausing mid-scene for the player's answer
+        // (trailing question or end-of-floor choices) NEVER rolls back elapsed time.
+        advanceReviewedSlot=(writerProgress?true:!waiting)&&!activity&&!critical&&review.time!=='stay';
+      }
+    }
+    // The writer chooses the handoff in the progress line. When deputy variable
+    // review succeeded on this floor, it takes priority so time settles once;
+    // when review is off or failed, fall back to the writer's legal progress.
+    const ending=reportInfo?.progress;
+    const soloAdvance=!reviewApplied && solo && performed && !stage.reenact && mainEnd>mainStart &&
+      ending?.kind==='空白时间' && !ending.adv && !ending.part &&
+      (receiptText===main || (writerProgress ? Boolean(caseOpening.writerProgressEnd) : body===playBlock(receiptText)?.[1])) &&
+      baseline.caseChapter===caseState.progress.chapter && !caseState.progress.divergent &&
+      baseline.calendarTime.day===caseState.dossier.globals.day &&
+      baseline.calendarTime.period===caseState.dossier.globals.period &&
+      freeTimeView(caseState.dossier,caseState.progress).available &&
+      ((caseOpening.soloAdvVersion===2 || writerProgress)
+        ? reportInfo.advance && lines.slice(mainStart,mainEnd).some(l=>!l.player && !l.procedure && !l.memory && !l.reenact && l.text.trim())
+        : soloBoundary(solo,prologue.findLast(row=>row.kind==='speech' || row.kind==='plain' && row.text.trim()),lines[mainEnd-1]));
+    const resolvedTargetClock=writerProgress
+      ? effectiveReviewTarget(caseState.dossier.globals,reportInfo?.targetClock,review,reviewApplied)
+      : null;
+    let timelineStepped=false;
+    if(!story && !activity && (soloAdvance || advanceReviewedSlot)){
+      if(writerProgress && resolvedTargetClock){
+        const stepped=stepWorldTimeline(caseState,resolvedTargetClock,{nextSlot,enterTime,nodeId,readDossier,PrisonModel,jumpToSecond});
+        if(stepped){recordState(stepped,lines.length-1);timelineStepped=true;}
+      }else{
+        activity={id:'rest',idle:true,writerClock:true};
+      }
+    }
+    // Unified authoritative progress handling on scripted daily tracks:
+    // - 'stay': respect writer's explicit stay (no legacy regex override).
+    // - 'forward': walk legal stage settlements to target and run unified passages.
+    // - 'none': fall back cleanly to legacy prose regexes.
+    if(writerDecision.kind==='stay' && performed && !stage.reenact){
+      // Writer explicitly held current stage; keep choices and current clock intact.
+    }else if(writerDecision.kind==='forward' && performed && !stage.reenact){
+      const advJump=resolveAdvTransition(caseState,reportInfo.progress,{lines,nextAnchor,firstMorning,enterTime,targetClock:reportInfo.targetClock});
+      if(advJump){
+        if(startDay===1 && advJump.day===2 && advJump.progress?.story?.phase==='Adv10'){
+          commitDailyMorning(advJump);
+        }else{
+          recordState(enterTime(caseState,advJump),lines.length-1);
+          emitDailyPassages(startPhase);
+        }
+      }
+    }else if(eveningAnchor>=0){
       // Don't count the same action again at floor end. Only a later, actual
       // dismissal can release the evening after an on-page arrival at dinner.
       const after=lines.slice(eveningAnchor+1);
@@ -1601,23 +1878,19 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
       choices.length=0;
     }else if(story?.dailyVersion===1 && ['Adv08','Adv09'].includes(story.phase) && !activity){
       const text=floor.playerTurn?.text;
-      const sleeping=performed && !waiting && (caseOpening.dinnerThenRest || nightRest(text)) &&
+      const holdSleep=writerProgress?asking:waiting;
+      const sleeping=performed && !holdSleep && (caseOpening.dinnerThenRest || nightRest(text)) &&
         reachesSleep(lines,playerName);
       const report=reportInfo.invalid?undefined:reportInfo.progress;
       if(performed && caseState.progress.story?.phase==='Adv08' && (sleeping ||
-          !sceneWait(story,'Adv08',report,waiting,'',lines,playerName,false))){
+          !sceneWait(story,'Adv08',report,holdSleep,'',lines,playerName,false))){
         recordState(finishAnchor(caseState,lines,report),lines.length-1);
       }
       if(caseState.progress.story?.phase==='Adv09' && sleeping){
         const night=caseState.progress;
         const midnight={...night,story:{...night.story,sleeping:true}};
         recordState(enterTime(caseState,{day:1,period:'深夜',progress:midnight}),lines.length-1);
-        const morning=firstMorning(caseState,lines);
-        if(morning.progress.story.contact==='Ema')
-          passage('牢房','樱羽艾玛','早上好。雪莉约我吃过早饭去转转，你要来吗？');
-        else passage('牢房','','第二天清晨，牢门的锁舌弹开了。');
-        recordState(enterTime(caseState,morning),lines.length-1);
-        choices.length=0;
+        commitDailyMorning(firstMorning(caseState,lines));
       }
     }else if(story?.dailyVersion===1 && !activity &&
         (['Adv10','Adv11'].includes(story.phase) || Object.hasOwn(tourTitles,story.phase))){
@@ -1625,24 +1898,35 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
         reportInfo.invalid?undefined:reportInfo.progress,waiting,playerName,story);
       if(step)recordState(enterTime(caseState,step),lines.length-1);
     }else if(story && activity?.id!=='skip'){
-      // A deputy can stage the numbered prose, never settle the calendar.
+      // The native clock, appointments and compulsory scenes own settlement.
       const {invalid,progress:report}=reportInfo;
       if(!invalid && story.phase==='Adv06' && !caseState.progress.story?.cellFree){
         recordState(settleCellRulesReport(caseState,report,lines,playerName),lines.length-1);
       }
       const lounge=settleLounge(story,lines,report,invalid,playerName);
+      const freeWait=writerProgress && story.phase==='free' ? false : waiting;
       const hold=lounge ? !lounge.complete : activity?.id!=='rest' && (invalid && story.phase!=='free' ||
-        sceneWait(caseState.progress.story || story,floor.baseline?.chapterContext?.focus,report,report?waiting:choices.length>0,
+        sceneWait(caseState.progress.story || story,floor.baseline?.chapterContext?.focus,report,report?freeWait:(writerProgress && story.phase==='free'?false:choices.length>0),
           floor.playerTurn?.text,lines,playerName,caseOpening.dinnerThenRest));
       if(performed && firstChapter(caseState.progress)){
         if(story.phase==='free'){
           if(!activity){
             activity=acceptedOuting(caseOpening,floor.playerTurn,lines,freeTimeView(caseOpening.dossier,caseOpening.progress));
+            if(!activity && writerProgress && resolvedTargetClock && (soloAdvance || advanceReviewedSlot)){
+              const before=caseState.dossier.globals;
+              const stepped=stepWorldTimeline(caseState,resolvedTargetClock,{nextSlot,enterTime,nodeId,readDossier,PrisonModel,jumpToSecond});
+              if(stepped){
+                if(before.day===4 && stepped.dossier.globals.day>=5 && isPreventedCase(stepped.dossier,'Act01_Chapter01'))
+                  passage('食堂','莲见蕾雅','诺亚君，这边！我帮你留了位置。');
+                recordState(stepped,lines.length-1);timelineStepped=true;
+              }
+            }else if(!activity&&(soloAdvance || advanceReviewedSlot&&!hold))activity={id:'rest',idle:true,writerClock:true};
             if(activity && caseState.dossier.prisoners[activity.actor]?.affection>
               caseOpening.dossier.prisoners[activity.actor]?.affection)activity={...activity,awarded:true};
           }
           if(activity){
-            let next=finishActivity(caseState,activity,nodeId,lines,trust,hold);
+            const activityHold=writerProgress && activity.id==='rest' ? false : hold;
+            let next=finishActivity(caseState,activity,nodeId,lines,trust,activityHold);
             const before=caseState.dossier.globals,after=next.dossier.globals;
             const care=next.progress.story?.care;
             if(before.day===1 && after.day===2){
@@ -1664,7 +1948,7 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
               passage('食堂','莲见蕾雅','诺亚君，这边！我帮你留了位置。');
             }
             recordState(next,lines.length-1);
-          }else recordState(contactAt(caseState,lines),lines.length-1);
+          }else if(!timelineStepped)recordState(contactAt(caseState,lines),lines.length-1);
         }else if(lounge && hold){
           const {progress}=caseState,{loungeSide,...previousStory}=progress.story;
           recordState({...caseState,progress:{...progress,story:{...previousStory,...lounge}}},lines.length-1);
@@ -1684,19 +1968,14 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
           }else recordState(dismissed,lines.length-1);
         }
         const now=firstChapter(caseState.progress);
-        if(!hold && (activity || story.phase!=='free'))choices.length=0;
-        if(now?.phase==='Adv16' && story.phase!=='Adv16')passage('食堂','','第三天晚餐的铃声响了。食堂里又摆上了餐盘。');
-        if(now?.phase==='Adv19' && story.phase!=='Adv19')passage('牢房','','晚餐前，过道里传来两个人的脚步声。');
-        if(now?.phase==='Adv20' && story.phase!=='Adv20')passage('食堂','','晚饭刚结束，奈叶香在门外叫住了大家。');
-        if(now?.phase==='Adv22' && story.phase!=='Adv22'){
-          // Adv21 is private. A stream notification is public, its contents are not.
-          passage(null,'','晚上九点，手机亮起了三人联动直播的通知。');
-          showLiveStream();
-          passage(null,'','十点的就寝铃响了，过道里一扇扇门落了锁。');
-          recordState(finishAnchor(caseState,[]));
-        }
+        const emitted=emitDailyPassages(startPhase);
+        // Preserve valid end-of-floor choices when advancing via writer's internal
+        // clock rest (not a real map booking) and no local passage intervened.
+        const realActivity=activity && !activity.writerClock;
+        if((!hold && (realActivity || (!writerProgress && story.phase!=='free'))) || (!emitted && soloAdvance && now?.phase!=='free'))
+          choices.length=0;
       }
-    }else if(!activity?.morning || caseState.progress.chapter===activity.morning.progress.chapter)
+    }else if((!activity?.mapSlot||performed) && (!activity?.morning || caseState.progress.chapter===activity.morning.progress.chapter))
       recordState(finishActivity(caseState,activity,nodeId,lines,trust,waiting),lines.length-1);
     if(story && performed && caseState.progress.story?.phase==='case' && !caseState.progress.done.includes('discovery')){
       passage('牢房','','第五天清晨，牢门刚开，隔壁传来一声尖叫。');
@@ -1707,10 +1986,12 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     if(previous.progress.chapter!==caseState.progress.chapter){
       stage.room('会客厅');
       dialogue('樱羽艾玛','大家都到齐了吧？早饭时说的事，我们一起商量一下！');
-      dialogue('','诺亚把画册搁在桌上，蕾雅从旁边拉开了两把椅子。');
+      if(!caseState.dossier.globals.expired_cases?.Act01_Chapter01)
+        dialogue('','诺亚把画册搁在桌上，蕾雅从旁边拉开了两把椅子。');
     }else if(!story && previous.dossier.globals.day===4 && caseState.dossier.globals.day===5 && isPreventedCase(caseState.dossier,'Act01_Chapter01')){
       stage.room('食堂');
       dialogue('莲见蕾雅','诺亚君，这边！我帮你留了位置。');
+    }
     }
   }
   if(sweep && !stage.reenact && (sweep.mode==='skip' || hasReply && mainEnd>mainStart)){
@@ -1756,6 +2037,15 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     }
     if(investigationView(caseState) || lines.at(-1)?.procedure)choices.length=0;
   }
+  if(!clampOvershoot && caseState && baseline?.advVersion===1 && !baseline.advVisit && !reportInfo?.wrongChapter && hasReply && mainEnd>mainStart &&
+      caseState.progress.chapter===baseline.caseChapter && !caseState.progress.divergent &&
+      (!deduction || confirmed && caseState.progress.done.includes('outcome'))){
+    // A scoped map report can only belong to a checked booking above, never
+    // to the next period just opened by that same activity.
+    const report=reportInfo && !reportInfo.invalid && !(activity?.mapSlot && reportInfo.progress?.chapter)
+      ? reportInfo.progress : undefined;
+    recordState(reachedAdv(caseState,sceneWindow,lines.slice(mainStart,mainEnd),report,writerProgress,baseline),lines.length-1);
+  }
   // Play the compact sequence, but keep the original numbering for bookmarks
   // and for children which already point into this reply. Include the trailing
   // hidden notes in the final page so a completed parent stays completed.
@@ -1772,8 +2062,14 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
     // pages at the same ordinal when that old layout cannot be recovered.
     if(pages.length && sourceBeats.some((n,i,a)=>i && n<=a[i-1]))sourceBeats=undefined;
   }
+  const effectiveHistory=clampOvershoot
+    ? display.slice(playerBeats).filter(l=>!l.player && l.text?.trim())
+        .map(l=>l.speaker?l.speaker+'：'+l.text:l.text).join('\n')
+    : undefined;
   return {path,track:{path,commands,labels:[],textMap},lines:display,choices,warnings,directed:source!==main || !!directedMie,caseTimeline,stateTimeline,
+    ...(exit && (!coda || canPlayCoda) && confirmed && caseState.progress.done.includes('outcome') && {advEnd:true}),
     ...(sourceBeats && {sourceBeats}),
+    ...(effectiveHistory!==undefined && {effectiveHistory}),
     ...(bondHandoff || expanded && lines.some(row=>row.execution && row.native) ? {bondHandoff:true} : {}),
     ...(testimony && {testimony}),
     endDebateActive:debateActive && courtAuthorized()};
@@ -1782,6 +2078,9 @@ export function compileAiFloor(floor,nodeId,{profileName,legacy=false,caseOpenin
 export function caseOpeningForSave(save) {
   const baseline=save.aiFloor?.baseline;
   return {progress:recoverLounge(openingCaseProgress(save,baseline),baseline),book:save.aiBook || {},dossier:save.aiDossier,
+    ...(save.mapActionVersion===1 && {mapActionVersion:1}),
+    ...([1,2].includes(save.soloAdvVersion) && {soloAdvVersion:save.soloAdvVersion,...(save.soloAdvEnd && {soloAdvEnd:save.soloAdvEnd})}),
+    ...(save.writerProgressVersion===1 && {writerProgressVersion:1,...(save.writerProgressEnd && {writerProgressEnd:save.writerProgressEnd})}),
     ...(hasStoryTime(save) && {storyTimeVersion:save.storyTimeVersion}),
     ...(save.storyEventOnly===true && {storyEventOnly:true}),
     ...(save.storyEventVersion===2 && {storyEventVersion:2}),

@@ -21,7 +21,7 @@ export function beginFirstChapter(progress,opening) {
 }
 export function firstChapter(progress) {
   return progress?.chapter===first && Object.hasOwn(titles,progress.story?.phase) &&
-    progress.done.every(id=>id==='rescue' || id.startsWith('book.')) ? progress.story : undefined;
+    progress.done.every(id=>id==='rescue'||id==='expired'||id.startsWith('book.')) ? progress.story : undefined;
 }
 export function chapterCaption(progress,pending) {
   const story=firstChapter(progress),phase=story?.phase;
@@ -123,20 +123,24 @@ export function nightRest(text){
 }
 const bypassDoor=text=>nightRest(text) || /绕开|不去|不管|不看|没去|不参与|直接回房|不跟|离开这里/u.test(text||'');
 function mealFacts(lines){
-  return statements(lines.filter(l=>!l.procedure && !l.memory && !l.reenact))
+  const normalized=lines.filter(l=>!l.procedure && !l.memory && !l.reenact)
+    .map(l=>typeof l.text==='string' && l.text.includes('『')
+      ? {...l,text:l.text.replace(/『(\d{1,2}[:：]\d{2})』/gu,'$1')} : l);
+  return statements(normalized)
     .filter(s=>!/没|未|将要|正要|等到|等你|等他|想等|打算|计划|猜|等晚[餐饭]|饭后再|晚餐结束后再|梦见|回想|曾经|[“”"]/u.test(s));
 }
 function entersMessHall(sentence,playerName){
   const s=playerName?sentence.replaceAll(playerName,'男主'):sentence;
   return !/(?:看着|望着|目送|看见|听见|跟他提起|想象|准备|即将|快要|还差|曾在)/u.test(s) &&
-    /你|男主|他(?!人)|两人|二人|我们|众人|大家|一行人|^(?:走进|进入|来到|抵达|迈进|踏进)/u.test(s) &&
-    /(?:走进|进入|来到|到了|到达|抵达|迈进|踏进).{0,8}食堂|在.{0,8}空桌.{0,6}坐/u.test(s);
+    (/推开食堂(?:木)?门/u.test(s) ||
+      (/你|男主|他(?!人)|两人|二人|我们|众人|大家|一行人|^(?:走进|进入|来到|抵达|迈进|踏进)/u.test(s) &&
+       /(?:走进|进入|来到|到了|到达|抵达|迈进|踏进).{0,8}食堂|在.{0,8}空桌.{0,6}坐/u.test(s)));
 }
 
 // A long answer can reach the curfew release after the return to the cell.
 // Only a witnessed clock / entrance can move the cursor mid-reply. A timetable
 // or somebody's plan cannot move it. Neither dinner nor dismissal awards AP.
-export function reachedEveningAnchor(state,line,playerName){
+export function reachedEveningAnchor(state,line,playerName,connected=false){
   const story=firstChapter(state.progress),phase=story?.phase;
   if(state.dossier.globals.day!==1 || !['Adv06','Adv07'].includes(phase) ||
       line.player || line.thought || line.memory || line.reenact || line.procedure || /^\s*[*（(]/u.test(line.text))return false;
@@ -155,10 +159,14 @@ export function reachedEveningAnchor(state,line,playerName){
   return mealFacts([line]).some(sentence=>{
     const s=playerName?sentence.replaceAll(playerName,'男主'):sentence;
     if(/狱规|规定|时间表|作息|距离|还差|将于|即将|预告|等着|准备|每[日天]|以往|录音|回放|倒计时/u.test(s))return false;
+    if(connected && phase==='Adv06' &&
+       (/(?:牢门|门锁|锁舌).{0,6}(?:下午五点|傍晚五点|17[:：]00|十七点)(?:整)?(?:响了|响起|弹开|解锁)|(?:下午五点|傍晚五点|17[:：]00|十七点)(?:整)?[，,。 ]{0,2}(?:牢门|门锁|锁舌).{0,6}(?:解锁|弹开|开启)/u.test(s) ||
+        /(?:17[:：]00|十七点|下午五点|傍晚五点).{0,28}(?:扬声器|铃声|钟声|门锁).{0,24}(?:响起|解开|解锁|弹开)/u.test(s)))return true;
+    if(connected && phase==='Adv07' && line.scene==='食堂' && /取餐台|取餐窗|配餐台|排着队|端着盘子|餐盘/u.test(s))return true;
     if(phase==='Adv07')return entersMessHall(s) ||
       /(?:推开.{0,5}门|(?:餐厅|食堂).{0,20}(?:吊灯|餐桌)).{0,55}取餐(?:窗口|吧?台)|(?:他|男主|你).{0,12}(?:端来|端起|端回|端着|放下|接过).{0,8}(?:餐盘|托盘|份饭)/u.test(s);
     const sounded=/(?:下午五点|傍晚五点|17[:：]00|十七点)(?:整)?的?(?:沉闷|悠长)?(?:报时声|钟声|铃声|集合通知).{0,8}(?:传来|响起|敲响|穿透|响彻|撞破|打破)/u;
-    return sounded.test(s) || /(?:敲响|敲过|报出|响起)了?(?:下午|傍晚|晚间)(?:五点|5点)|(?:晚间|傍晚)(?:五点|5点).{0,10}放风时段(?:正式|终于)?(?:开启|开始)了?/u.test(s);
+    return sounded.test(s) || /(?:敲响|敲过|报出|响起)了?(?:下午|傍晚|晚间)(?:五点|5点)|(?:晚间|傍晚)(?:五点|5点)?.{0,10}放风时段(?:与晚餐|正式|终于)?(?:开启|开始)了?/u.test(s);
   });
 }
 // Keep the visible hand-off at the player's own return tray. Other diners
@@ -211,7 +219,7 @@ export function sceneWait(story,focus,report,waiting,text,lines,playerName,dinne
       if(report.adv==='Adv07' && report.kind==='日常')return false;
       if(report.adv==='Adv08' && (report.kind==='日常' || report.kind==='空白时间' && !explicitlyStillDining(lines)))return false;
     }
-    const bell=mealFacts(lines).some(s=>/(?:晚餐|晚饭)(?:时间(?:已经)?到了|(?:的)?(?:通知|铃声|提示音).{0,8}(?:响|传来|收到|弹出))|(?:收到|弹出|发来|响起).{0,12}晚(?:餐|饭)(?:时间|通知|铃声)/u.test(s));
+    const bell=mealFacts(lines).some(s=>/(?:晚餐|晚饭)(?:时间(?:已经)?到了|开始|(?:的)?(?:通知|铃声|提示音).{0,8}(?:响|传来|收到|弹出))|(?:收到|弹出|发来|响起).{0,12}晚(?:餐|饭)(?:时间|通知|铃声)/u.test(s));
     return !bell;
   }
   if(story.phase==='Adv07'){
@@ -244,21 +252,26 @@ export function sceneWait(story,focus,report,waiting,text,lines,playerName,dinne
 }
 
 // Day 1 has no spare afternoon. The after-dinner corridor follows supper.
-export function nextAnchor(state,lines,report) {
+export function nextAnchor(state,lines,report,{singleStep=false}={}) {
   const {progress,dossier}=state, story=firstChapter(progress);
   if(!story || story.phase==='free')return;
   const say=statements(lines);
+  if(story.phase==='Adv22')return {day:5,period:'清晨',progress:changes(progress,{phase:'case'})};
   let phase=phaseAfter[story.phase];
+  if(!phase)return;
   if(story.phase==='Adv05' && story.loungePart)
     return {day:dossier.globals.day,period:dossier.globals.period,progress:{...progress,story:afterLounge(story)}};
   if(story.phase==='Adv06'){
     const {cellFree,readingRules,...rest}=story;
-    const atCanteenOrMeal=mealFacts(lines).some(s=>/食堂|晚[餐饭]|餐盘/u.test(s));
-    if(report?.adv==='Adv08' && atCanteenOrMeal && !explicitlyNoBell(lines))phase='Adv08';
-    if(dossier.globals.day===1 && mealFacts(lines).some(s=>supperOver(s,undefined,report)))phase=story.dailyVersion===1?'Adv09':'free';
+    if(!singleStep){
+      const atCanteenOrMeal=mealFacts(lines).some(s=>/食堂|晚[餐饭]|餐盘/u.test(s));
+      const enteredCanteen=mealFacts(lines).some(s=>entersMessHall(s) || /推开食堂|走进食堂|来到食堂/u.test(s));
+      if((report?.adv==='Adv08' || enteredCanteen) && atCanteenOrMeal && !explicitlyNoBell(lines))phase='Adv08';
+      if(dossier.globals.day===1 && mealFacts(lines).some(s=>supperOver(s,undefined,report)))phase=story.dailyVersion===1?'Adv09':'free';
+    }
     return {day:dossier.globals.day,period:'傍晚',progress:{...progress,story:{...rest,phase,contact:null}}};
   }
-  if(dossier.globals.day===1 && mealFacts(lines).some(s=>supperOver(s,undefined,report)))phase='free';
+  if(!singleStep && dossier.globals.day===1 && mealFacts(lines).some(s=>supperOver(s,undefined,report)))phase='free';
   if(story.dailyVersion===1 && phase==='free' && dossier.globals.day===1)phase='Adv09';
   const flags={phase,contact:null};
   if(story.phase==='Adv19'){
@@ -267,7 +280,6 @@ export function nextAnchor(state,lines,report) {
     flags.lastVisit=['Ema','Meruru'].filter(id=>present(dossier,id) &&
       !say.some(s=>s.includes(dossier.prisoners[id].name.slice(-2)) && /没去|放弃|离开过道|转身回房/u.test(s)));
   }
-  if(story.phase==='Adv22')return {day:5,period:'清晨',progress:changes(progress,{phase:'case'})};
   const period=phase==='free' || phase==='Adv07' || phase==='Adv08'?'傍晚':dossier.globals.period;
   return {day:dossier.globals.day,period,progress:changes(progress,flags)};
 }
@@ -448,7 +460,7 @@ export function freeScene(dossier,progress,action) {
   }
   if(day===3 && period==='傍晚' && (actor==='Leia'||id==='stream'))return 'Adv17';
   if(day===4 && id==='patrol')return 'Adv18';
-  if(day===4 && period==='傍晚' && action.room==='娱乐室' && !progress.done.includes('rescue'))return 'Adv20';
+  if(day===4 && period==='傍晚' && action.room==='娱乐室' && !progress.done.includes('rescue')&&!progress.done.includes('expired'))return 'Adv20';
 }
 
 // Briefs are for the current turn only. In particular, an unrelated outing
@@ -499,11 +511,14 @@ export function firstChapterBrief(state,action,text,currentRoom) {
     if(supper)return supper;
     const wait=passing.test(text?.trim());
     if(story.readingRules && !wait)return {focus:id,cue:'第1天下午，男主在0号临时单间读狱规。接着已读到的位置写，不重复开篇。关掉页面后仍在室内，等到本次开门通知才出门。'};
-    const wantsMorning=wait && /明早|明天|天亮|次日|睡/u.test(text || '');
+    const tailClause=typeof text==='string' && !/[?？“”「」『』"]|如果|假如|要是|打算|计划/u.test(text)
+      ? text.trim().replace(/[。！!]+$/u,'').split(/[，,。；;！!\n]/u).at(-1)?.trim() : '';
+    const wantsMorning=explicitOvernightTurn(text) || explicitOvernightTurn(tailClause) || (wait && /明早|明天|天亮|次日|睡/u.test(text || ''));
+    if(wantsMorning)return {focus:id,variant:'sleepToMorning',cue:
+      '男主在0号临时单间打算直接休息到明早。若途中无人打断或未起身赴晚餐，可自然写到入睡并交接至次日清晨；若被17:00通知或他人动静打断，停在当下即可。'};
     if(story.cellFree || wait)return {focus:id,variant:wait?'waitDinner':'cellFree',cue:wait?
-      (wantsMorning?'男主在0号临时单间躺下，打算睡到明早。第1天傍晚17:00，手机上的晚餐集合通知提前叫醒了他。写到他醒来就停，尚未到次日清晨。':
-        '男主在0号临时单间等晚餐。写到第1天傍晚17:00手机响起集合通知就停。'):
-      '第1天15时后，男主独自在0号临时单间。规定已读完，牢门仍锁着。只写眼下的行动，别重讲规定或擅自快进。'};
+      '男主在0号临时单间等晚餐。写到第1天傍晚17:00手机响起集合通知就停。':
+      '第1天15时后，男主独自在0号临时单间。规定已读完，牢门仍锁着。只写眼下的行动，别重讲规定；若玩家明确安排休息或跳过后续，按实际经过自然推进。'};
     if(currentRoom && ['食堂','玄关大厅'].includes(currentRoom)){
       return {focus:id,cue:'以男主当前所在的'+currentRoom+'与上一楼已发生的剧情为准自然接续，不拉回单间重演。若正在用餐就按餐桌互动写；若回0号单间读完狱规就停在单间。'};
     }
@@ -590,7 +605,7 @@ export function nextSlot(state,action,lines) {
     facts.outdoors=['Ema','Sherry','Hanna'].filter(id=>present(dossier,id) && id!==action.actor);
     if(facts.trip==='chase')when='傍晚';
   }
-  const pending=!progress.done.includes('rescue') && !dossier.globals.prevented_cases?.[first];
+  const pending=!progress.done.includes('rescue') && !progress.done.includes('expired') && !dossier.globals.prevented_cases?.[first];
   if(day===4 && when==='傍晚' && pending)facts.phase='Adv19';
   if(day===4 && period==='傍晚' && pending){
     // 20–21 has already elapsed. Keep the result private until next morning.

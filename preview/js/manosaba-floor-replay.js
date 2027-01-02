@@ -72,6 +72,7 @@ export function projectFloorReplay(id,record,outing,profileName,faceCues){
   const cut=verdictMemories[chapter];
   const actor=action?.actor || cut?.actor || (chapter==='Act01_Chapter05'?'Meruru':undefined);
   let map=actor?bondMap[actor]:Object.values(verdictMap).find(m=>m.segments[0].from===pages[0].sourceId);
+  if(map?.coda && pages.at(-1).sourceId===map.coda.to)map={...map,segments:[...map.segments,map.coda]};
   if(!action && actor==='Sherry')map={...map,segments:[...map.segments,...verdictMap.SherryPromise.segments]};
   if(!action && actor)map={...map,title:map.name+' · 裁决中的往事'};
   if(!map || map.segments[0].from!==pages[0].sourceId || map.segments.at(-1).to!==pages.at(-1).sourceId)

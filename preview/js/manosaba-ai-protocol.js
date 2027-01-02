@@ -213,7 +213,7 @@ export function unlockedCaseMilestones(view={},story='',matchedKeys=new Set()) {
 
 // The writer only needs the public timeline and a way to name an item. The
 // director can resolve a more specific revision against the words already written.
-export function caseDirectionGuide(view={},story='') {
+export function caseDirectionGuide(view={},story='',{daily=false}={}) {
   view ||= {};
   const caseName=trialCaseName(view.caseChapter || view.courtChapter || view.trialCase) ||
     (view.playthrough===2?'二周目第一章':'一周目第一章');
@@ -224,7 +224,8 @@ export function caseDirectionGuide(view={},story='') {
       view.caseDone?.some(k=>['outcome','provisional'].includes(k))) && Object.hasOwn(caseEvents,next))
     chapters.push(next);
   if(!chapters.length)return '继续当前时段的自由活动，不自行跨日。';
-  const segments=['案件演出用「案件|章节|事件键」放在事情实际发生的本段之前。双 API 写成「段号|前|案件|章节|事件键」。',
+  const segments=daily?['本楼实际发生下列事件时，在对应段落前单列「案件|章节|事件键」。人物档案随新见闻更新。']:
+    ['案件演出用「案件|章节|事件键」放在事情实际发生的本段之前。双 API 写成「段号|前|案件|章节|事件键」。',
     '预告、集合、正式开庭 open、首次审问 debate 各有独立段落。开庭由本案主持人当场宣布。首次发现和重看分开。听说、假设、计划、回忆或玩家提议都沿用当前图鉴。',
     '目击现场但生死未明可用 sighting，确认后才写 discovery。实际取得具名证物可以用「案件|章节|证物名」。指认、出示、询问不发证物。更新或移除用索引中的完整事件名。人物档案只在实际取得新信息的段落更新。'];
   for(const chapter of chapters){
@@ -558,9 +559,9 @@ export function playerTextWithoutPlan(text) {
 // Walk outer blocks in order. An example inside a note can itself mention
 // <think> and a planner can quote its closing tag in a Markdown template.
 // Those examples must never become prose, director commands or rewards.
-const presetNotes=/<(?:(think|thinking|thought|reasoning|konatan_planning~?|planning|plan|cot)|(advice|tucao|UpdateVariable|Analysis|JSONPatch|StoryEvent|progress|Memory|details|disclaimer|ManosabaParallel|bbs_start|bbs_end|bbs_items|bbs_vars))(?:\s[^>]*)?>/gi;
+const presetNotes=/<(?:(think|thinking|thought|reasoning|konatan_planning~?|planning|plan|cot|draft)|(advice|tucao|UpdateVariable|Analysis|JSONPatch|StoryEvent|progress|Memory|details|disclaimer|ManosabaParallel|bbs_start|bbs_end|bbs_items|bbs_vars|scene_time|summary|action))(?:\s[^>]*)?>/gi;
 const mieNotes=/<(lore_search|acg_think|combat_driver|story_driver|story_scene_format|parallel_line_drive|parallel_line|locator|memory_log|wlog|status|special_status|affinity|npc_log|secure_log|selection|htmlcontent)(?:\s[^>]*)?\/?>/i;
-function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,requireComplete=false,onBlock}={}){
+function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,requireComplete=false,onBlock,onNote}={}){
   const open=new RegExp(mie?presetNotes.source+'|'+mieNotes.source:presetNotes.source,'gi');
   const code=/```[\s\S]*?```|`[^`\r\n]*`/;
   let visible='',start=0,match;
@@ -568,7 +569,7 @@ function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,req
     visible+=text.slice(start,match.index);
     if((match[3] || /^bbs_/i.test(match[2])) && match[0].endsWith('/>')){start=open.lastIndex;continue;}
     const plan=match[1] || match[3],note=match[2];
-    const nested=match[3]?'<'+match[3]+'(?:\\s[^>]*)?\\/?>|':'';
+    const nested=(match[1] || match[3])?'<'+(match[1] || match[3])+'(?:\\s[^>]*)?\\/?>|':'';
     const close=new RegExp((plan?code.source+'|':'')+nested+'</'+(plan || note)+'\\s*>','gi');
     close.lastIndex=open.lastIndex;
     let token,depth=1;
@@ -586,7 +587,9 @@ function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,req
       else if(!token[0].endsWith('/>'))depth++;
     }
     if(!token)return requireComplete?undefined:visible;
-    if(onBlock && match[3])onBlock(match[3].toLowerCase(),visible.length,text.slice(open.lastIndex,token.index));
+    const body=text.slice(open.lastIndex,token.index);
+    if(onBlock && match[3])onBlock(match[3].toLowerCase(),visible.length,body);
+    if(onNote)onNote((match[1] || match[2] || match[3]).toLowerCase(),match[1]?'plan':match[3]?'mie':'note',body);
     start=open.lastIndex=close.lastIndex;
     if(settlement && /^(StoryEvent|progress)$/i.test(note))
       visible+=text.slice(match.index,start);
@@ -594,6 +597,57 @@ function withoutPresetNotes(text,{settlement=false,mie=false,keepLines=false,req
     else if(match[3]?.toLowerCase()==='parallel_line')visible+='\n';
   }
   return visible+text.slice(start);
+}
+
+function parseActionChoices(body){
+  if(typeof body!=='string')return [];
+  const list=[];
+  for(const raw of body.replace(/\r\n?/g,'\n').split('\n')){
+    const line=raw.trim();
+    if(!line || /^<!--/.test(line) || /^<\/?[a-z_][^>]*>$/iu.test(line))continue;
+    const cleaned=line
+      .replace(/^\[Opt\d+[^\]]*\]\s*/iu,'')
+      .replace(/^选项\s*[|｜]\s*/u,'')
+      .replace(/^(?:[-*•]|\d+[.、）)])\s+/u,'')
+      .trim();
+    if(!isPlayerChoice(cleaned) || list.includes(cleaned))continue;
+    list.push(cleaned);
+    if(list.length>=8)break;
+  }
+  return list;
+}
+
+// Separate third-party preset blocks by role: planning/CoT, time/summary metadata,
+// external option blocks (<action>), story prose, and settlement tags.
+export function separatePresetContent(text){
+  if(typeof text!=='string')return {planning:[],sceneTime:[],summaries:[],actionChoices:[],prose:'',settlement:''};
+  const planning=[],sceneTime=[],summaries=[],actionChoices=[];
+  const seenChoices=new Set();
+  const raw=mieSceneText(text) ?? text;
+  const cleaned=raw.replace(/<!--[\s\S]*?(?:-->|$)/gu,'');
+  withoutPresetNotes(cleaned,{
+    onNote:(tag,kind,body)=>{
+      const trimmed=body.trim();
+      if(kind==='plan')planning.push({tag,body:trimmed});
+      else if(tag==='scene_time' && trimmed)sceneTime.push(trimmed);
+      else if(tag==='summary' && trimmed)summaries.push(trimmed);
+      else if(tag==='action'){
+        for(const choice of parseActionChoices(body)){
+          if(seenChoices.has(choice) || actionChoices.length>=8)continue;
+          seenChoices.add(choice);
+          actionChoices.push(choice);
+        }
+      }
+    },
+  });
+  return {
+    planning,
+    sceneTime,
+    summaries,
+    actionChoices,
+    prose:floorProse(text),
+    settlement:floorSettlementTags(text,true),
+  };
 }
 
 // MieMie writes ☆‹original› followed by the translation. Work inside a
@@ -639,7 +693,7 @@ export function mieSceneText(text,mode='prose'){
     if(!last || !/<\/story_scene\s*>$/iu.test(last[0]) || status.length!==1 ||
        /<StoryEvent\b/iu.test(visible) || /[<>]/u.test(status[0].body))return;
     const end=last.index+last[0].length;
-    if(status[0].offset<end || visible.slice(end).replace(/<progress\s*>[^<>]*<\/progress\s*>/iu,'').trim())return;
+    if(status[0].offset<end || visible.slice(end).replace(/<progress(?:\s+(?:at|beat)\s*=\s*["']?\d{1,3}["']?)?\s*>[^<>]*<\/progress\s*>/iu,'').trim())return;
     return status[0].body;
   }
   if(cuts){
@@ -689,7 +743,7 @@ export function mieSceneText(text,mode='prose'){
   if(mode==='events' && extra){
     // Some presets append a footer after the receipt. Only take the complete
     // leading run of allowed blocks. Never search an unknown note for rewards.
-    const block=/(?:<(StoryEvent|progress)\s*>[\s\S]*?<\/\1\s*>|选项\s*[|｜][^\r\n]*)\s*/iyu;
+    const block=/(?:<(StoryEvent|progress)(?:\s+(?:at|beat)\s*=\s*["']?\d{1,3}["']?)?\s*>[\s\S]*?<\/\1\s*>|选项\s*[|｜][^\r\n]*)\s*/iyu;
     let end=0;
     while(block.exec(tail))end=block.lastIndex;
     return story+'\n'+tail.slice(0,end);
@@ -743,24 +797,53 @@ export function mieParallelCuts(text,playerName){
 // Settlement tags belong outside the performed script, planning and preset notes.
 export function floorSettlementTags(text,events=false) {
   const raw=mieSceneText(text,events?'events':'settlement') ?? (text || '');
-  return withoutPresetNotes(events?raw.replace(/<!--[\s\S]*?(?:-->|$)/gu,''):raw,{settlement:true,mie:events})
+  return withoutPresetNotes(raw.replace(/<!--[\s\S]*?(?:-->|$)/gu,''),{settlement:true,mie:events})
     .replace(/<StatusPlaceHolderImpl\s*\/?>/gi,'')
     .replace(/<ManosabaPlay\b[^>]*>[\s\S]*?(?:<\/ManosabaPlay\s*>|$)/gi,'');
 }
+// ADV numbers restart in every chapter of both acts. Keep the player's
+// chapter-first address separate from the internal ActNN_ChapterNN key.
+const numerals='〇一二三四五六';
+export function progressAddress(chapter,value){
+  if(!courtChapter(chapter))return value;
+  return '第'+numerals[chapter.at(-1)]+'章.第'+numerals[chapter[4]]+'幕.'+value;
+}
+const ordinal=s=>numerals.includes(s)?numerals.indexOf(s):Number(s);
+const address=/^(?:第([1-6一二三四五六])章\.第([12一二])幕|第([12一二])幕\.第([1-6一二三四五六])章)\./u;
 // Only the writer's final line describes where the performed scene stopped.
 // Never interpret a quoted example, a player turn or a director cue as a clock.
 export function parseProgressValue(raw) {
   if (typeof raw !== 'string') return;
-  const m = /^(?:adv(\d{1,3})[.．](?:0([1-5])[.．])?)?(日常|空白时间|调查|庭审|完)$/iu.exec(raw.trim());
+  const value=raw.trim().replaceAll('．','.');
+  const scope=address.exec(value);
+  const chapter=scope && 'Act0'+ordinal(scope[2]||scope[3])+'_Chapter0'+ordinal(scope[1]||scope[4]);
+  const m = /^(?:adv(\d{1,3})\.(?:0([1-5])\.)?)?(日常|空白时间|调查|庭审|完)$/iu.exec(value.slice(scope?.[0].length || 0));
   if (!m) return;
   const [,n,part,kind] = m;
-  if (part && (Number(n)!==5 || kind!=='日常')) return;
-  return {kind, adv:n?'Adv'+String(Number(n)).padStart(2,'0'):'', ...(part && {part:Number(part)})};
+  if (part && (Number(n)!==5 || kind!=='日常' || chapter && chapter!=='Act01_Chapter01')) return;
+  return {kind, adv:n?'Adv'+String(Number(n)).padStart(2,'0'):'', ...(part && {part:Number(part)}),...(chapter && {chapter})};
 }
 export function floorProgress(text) {
   return progressReport(text).progress;
 }
-export function progressReport(text) {
+const clockOrder={清晨:0,午后:1,傍晚:2};
+export function parseClockTransition(raw,current){
+  if(typeof raw!=='string' || !current || !Number.isSafeInteger(current.day) || current.day<1)return;
+  const s=raw.trim(),curIdx=clockOrder[current.period] ?? -1;
+  let day,period;
+  const abs=/^转至第(\d{1,3})天(清晨|午后|傍晚)$/u.exec(s);
+  if(abs){
+    day=Number(abs[1]);period=abs[2];
+  }else if(s==='转至次日清晨' || s==='转至翌日清晨'){
+    day=current.day+1;period='清晨';
+  }else if(s==='转至午后' || s==='转至傍晚'){
+    day=current.day;period=s.slice(2);
+  }else return;
+  const nextIdx=clockOrder[period];
+  if(!Number.isSafeInteger(day) || day<current.day || (day===current.day && nextIdx<=curIdx))return;
+  return {day,period};
+}
+export function progressReport(text,transition,expectedChapter) {
   // Some presets put the last writer line just INSIDE content/now_plot, then
   // append MVU notes. Only peel those two closing wrappers, never arbitrary
   // trailing prose or markup. Ambiguous duplicate reports cannot set a clock.
@@ -768,10 +851,24 @@ export function progressReport(text) {
   const count=(outer.match(/<progress\b/giu) || []).length;
   if(count!==1)return {invalid:count>1};
   const tail=outer.trimEnd().replace(/(?:<\/(?:content|now_plot)\s*>\s*){1,2}$/iu,'').trimEnd();
-  const match=/(?:^|\n|[。！？…!?」”]|<\/(?:content|now_plot)\s*>)[ \t]*<progress\s*>\s*([^<>]{1,32}?)\s*<\/progress\s*>$/iu.exec(tail);
-  const progress=match && parseProgressValue(match[1]);
+  const match=/(?:^|\n|[。！？…!?」”]|<\/(?:content|now_plot)\s*>)[ \t]*<progress(?:\s+(?:at|beat)\s*=\s*["']?(\d{1,3})["']?)?\s*>\s*([^<>]{1,32}?)\s*<\/progress\s*>$/iu.exec(tail);
+  const beatNum=match?.[1]?Number(match[1]):0;
+  const transitionBeat=Number.isInteger(beatNum) && beatNum>=1 ? beatNum : undefined;
+  const value=match?.[2];
+  // The pinned stage supplied either one adjacent slot (legacy v2 string) or
+  // multi-slot/multi-day forward clock targets (writerProgressVersion===1).
+  if(match && transition){
+    if(typeof transition==='string' && value===transition)
+      return {progress:{kind:'空白时间',adv:''},advance:true,...(transitionBeat && {transitionBeat})};
+    if(typeof transition==='object' && transition.multiSlot && transition.current){
+      const targetClock=parseClockTransition(value,transition.current);
+      if(targetClock)return {progress:{kind:'空白时间',adv:''},advance:true,targetClock,...(transitionBeat && {transitionBeat})};
+    }
+  }
+  const progress=match && parseProgressValue(value);
   if(!progress)return {invalid:true};
-  return {progress};
+  if(progress.chapter && expectedChapter && progress.chapter!==expectedChapter)return {invalid:true,wrongChapter:true};
+  return {progress,...(transitionBeat && {transitionBeat})};
 }
 
 // Refer to the current native scene, never to an unreached clue or suspect.
@@ -787,12 +884,12 @@ export function caseProgressLabel(chapter,kind,done=[],phase='') {
   return adv?adv+'.'+kind:kind;
 }
 export const playerStatRules = '能力可取知识、勇气、灵巧、体贴、魅力，每项一次 1～3 点，每楼合计至多 5 点。普通对话、计划和待选行动本身没有成长。';
-export const playerEventGuide = '【男主】他实际做了什么，哪项能力得到了锻炼？有依据的成长用 {"action":"stat","stat":"知识","amount":2,"text":"核对了三份证词的时间差"}，amount 为整数。'+playerStatRules+
+export const playerEventGuide = '【男主】男主确实在本楼锻炼能力时，按他实际做过的事记录成长。例如 {"action":"stat","stat":"知识","amount":2,"text":"核对了三份证词的时间差"}，amount 为整数。'+playerStatRules+
   '居所或处境确有变化时，player_status 只含发生变化的字段，如 {"action":"player_status","room":"新居所","status_note":"已发生的变化"}。';
 // The outer layout differs between presets. Keep exactly one shared contract for the payload.
 export const eventReceipt='每楼恰好一个 <StoryEvent>JSON 数组</StoryEvent>，最多 32 项。标签内只有数组，不含代码围栏或分析。没有有效事件也返回 <StoryEvent>[]</StoryEvent>。';
-const relationshipJudgment='【本楼关系复核】以本楼主线为准。每位在场少女的回应里，哪些话流露了亲近或疏远，哪些话表明采信或起疑？好感与信任分别判断，可同增、同减或方向相反，两项都允许不变。\n'+
-  '好感增用 affection。亲口流露在意、想多相处 low，主动关心安危或展露脆弱 mid，深厚依恋 high。礼貌道谢、旁观或获救本身不加好感。受冷落刺伤、被利用而疏远、背叛决裂依次为 hurt 的 low、mid、high。害羞嘴硬、吃醋拌嘴不记 hurt。\n'+
+const relationshipJudgment='【本楼关系复核】以本楼主线为准。每位在场少女的回应里，哪些话流露了亲近或疏远，哪些话表明采信或起疑？好感与信任分别判断，可同楼同增、同减或一升一降，两项都允许不变。\n'+
+  '好感增用 affection。留座、等同行、受照顾害羞时，看她的话里是否流露在意或想多相处，有才记 low。主动关心安危或展露脆弱 mid，深厚依恋 high。礼貌道谢、旁观或获救本身不加好感。受冷落刺伤、被利用而疏远、背叛决裂依次为 hurt 的 low、mid、high。害羞嘴硬、吃醋拌嘴、傲娇挖苦不记 hurt。\n'+
   '采信或托付用 trust。认可具体判断并照做 low，交托要事 mid，托付性命 high。失信起疑用 distrust，敷衍可疑 low，隐瞒要事 mid，构陷背约 high。单纯放松或道谢不足以证明信任。';
 const spokenChanges=relationshipJudgment+'每个有依据的人都单独记录，好感和信任都有依据时分两条提交，trust 只代表信任，affection 只代表好感。\n'+
   '每人每项至多一条。id 为本人全名，quote 是她本楼同一行的连续原话，保留标点，不含署名、旁白或心声。以上四项用 level 分档。明确诱因可用 causeQuote 摘录此前同场男主的话或写他行动的旁白。例如 [{"action":"trust","id":"角色全名","level":"low","quote":"照你说的办"},{"action":"affection","id":"角色全名","level":"mid","quote":"你手还在抖，我有点担心你"}]。';
@@ -830,22 +927,28 @@ export function isPlayerChoice(label){
   return typeof label==='string' && !!label.trim() && label.length<=200 &&
     !/^\s*\[|【\s*导演指令\s*[：:]|[|｜\r\n]/u.test(label) && !stageAction.test(label.trim());
 }
-export function floorChoices(text) {
-  if (typeof text!=='string' || !text.includes('选项')) return [];
-  const source=withoutPresetNotes(mieSceneText(text,'settlement') ?? text,{settlement:true})
-    .replace(/<ManosabaPlay\b[^>]*>[\s\S]*?(?:<\/ManosabaPlay\s*>|$)/gi,'')
-    .replace(/<!--[\s\S]*?(?:-->|$)/g,'')
-    .replace(/<pic\b[^>]*\/\s*>|<pic\b[^>]*>[\s\S]*?(?:<\/pic\s*>|$)/giu,'')
-    .split(/<(?:StoryEvent|progress)\b/iu,1)[0]
-    .replace(/<\/?(?:content|now_plot|evidenceLog|bbs_start|bbs_end|bbs_items|bbs_vars)(?:\s[^>]*)?\/?>/gi,'');
+export function floorChoices(text,{includeAction=true}={}) {
+  if (typeof text!=='string' || (!text.includes('选项') && (!includeAction || !/<action(?:\s[^>]*)?>/iu.test(text)))) return [];
   const list=[];
-  for (const raw of source.replace(/\r\n?/g,'\n').split('\n')) {
-    const label=choiceLine.exec(raw.trim())?.[1]?.trim();
-    if (!isPlayerChoice(label) || list.includes(label)) continue;
-    list.push(label);
-    if (list.length>=8) break;
+  if (text.includes('选项')) {
+    const source=withoutPresetNotes(mieSceneText(text,'settlement') ?? text,{settlement:true})
+      .replace(/<ManosabaPlay\b[^>]*>[\s\S]*?(?:<\/ManosabaPlay\s*>|$)/gi,'')
+      .replace(/<!--[\s\S]*?(?:-->|$)/g,'')
+      .replace(/<pic\b[^>]*\/\s*>|<pic\b[^>]*>[\s\S]*?(?:<\/pic\s*>|$)/giu,'')
+      .split(/<(?:StoryEvent|progress)\b/iu,1)[0]
+      .replace(/<\/?(?:content|now_plot|evidenceLog|bbs_start|bbs_end|bbs_items|bbs_vars)(?:\s[^>]*)?\/?>/gi,'');
+    for (const raw of source.replace(/\r\n?/g,'\n').split('\n')) {
+      const label=choiceLine.exec(raw.trim())?.[1]?.trim();
+      if (!isPlayerChoice(label) || list.includes(label)) continue;
+      list.push(label);
+      if (list.length>=8) break;
+    }
   }
-  return list;
+  if (list.length || !includeAction) return list;
+  const play=playBlock(text)?.[1];
+  if (play && play.replace(/\r\n?/g,'\n').split('\n').some(raw=>isPlayerChoice(choiceLine.exec(raw.trim())?.[1]?.trim())))
+    return [];
+  return separatePresetContent(text).actionChoices;
 }
 function storyFromVisibleText(visible) {
   let text=visible
@@ -875,7 +978,8 @@ const stageActorHead = name => Boolean(actorId(name) || /^(?:玩家|男主(?:角
 
 export function signedDialogue(line) {
   const match=/^([^：:\n]{1,256})[：:][ \t]*(.+)$/u.exec(line) ||
-    /^【([^】\n]{1,256})】[ \t]*(.+)$/u.exec(line);
+    /^【([^】\n]{1,256})】[ \t]*(.+)$/u.exec(line) ||
+    /^\{([^}\n]{1,64})\}[ \t]*([「『“"].+)$/u.exec(line);
   if (!match) return;
   let name=match[1].trim(), text=match[2];
   if (name.startsWith('**') && (name.endsWith('**') || text.startsWith('**'))) {
